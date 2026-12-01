@@ -29,7 +29,7 @@ from PySide6.QtCore import (
 
 from .export_excel import composition, export_plan
 from .export_pdf import export_summary
-from .import_ledger import parse_file, parse_text
+from .import_ledger import NeedsPassword, WrongPassword, parse_file, parse_text
 from .import_plan import parse_file as parse_plan_file
 from .import_plan import parse_text as parse_plan_text
 from .ledger import sort_key
@@ -53,6 +53,24 @@ def _window_file() -> Path:
 # 테스트·실험이 진짜 데이터 파일을 건드리지 않게 하려는 장치다.
 DATA_FILE = Path(os.environ.get("CAPITAL_DATA_FILE")
                  or Path(__file__).resolve().parent.parent / "capital_data.json")
+
+
+# 기간(개월) 상한 — 600개월(50년).
+#
+# 기간은 달마다 항목을 다시 훑어 수지를 세므로, 손이 미끄러져 99999 가 들어가면
+# 창이 그 자리에서 한참 멈춘다. 상한을 화면(기간 칸의 IntValidator·＋ 단추)에만
+# 두었더니 **종료일 칸으로 들어오는 길이 그냥 통과했다** — `endDate` 에
+# '2099-01-01' 을 치면 `_set_end_date` 가 876 을 밀어 넣었고, 그러면 기간 칸은
+# 제 validator 가 안 받는 수를 띄우고 있게 된다. 그래서 문을 여기 하나로 모은다.
+MAX_MONTHS = 600
+
+
+def capped_months(m: object) -> int:
+    """0 ~ MAX_MONTHS 로 자른 개월 수 (수가 아니면 0)."""
+    try:
+        return max(0, min(MAX_MONTHS, int(m)))
+    except (TypeError, ValueError):
+        return 0
 
 
 class ItemListModel(QAbstractListModel):
@@ -709,11 +727,17 @@ class Backend(QObject):
         else:
             self._ws = self._load_or_sample()
         self._plan = self._ws.plan
+        # 저장된 파일·예시의 기간도 상한을 지나게 한다 (손으로 고친 json 포함)
+        self._plan.months = capped_months(self._plan.months)
         self._items = ItemListModel(self._plan, self)
         self._ledger_model = LedgerModel(self._ws.ledger, self)
         self._selected: set[int] = set()        # 가계부에서 고른 줄 (entries 번호)
         self._import: list[dict] = []           # 가져오기 미리보기 (아직 넣지 않은 내역)
         self._import_info: dict = {}
+        # 고른 파일 경로. 암호가 걸렸을 때 비밀번호를 받아 **다시 읽으려고** 들고 있다.
+        # 비밀번호는 들고 있지 않는다 — 슬롯 지역변수로 받아 쓰고 버린다.
+        self._import_path: Path | None = None
+        self._plan_import_path: Path | None = None
         self._plan_import: list[dict] = []      # 계획 가져오기 미리보기 (아직 넣지 않은 항목)
         self._plan_import_info: dict = {}
         self._ledger_model.set_selection(self._selected)
@@ -1145,7 +1169,7 @@ class Backend(QObject):
         return self._plan.months
 
     def _set_months(self, v: int) -> None:
-        v = max(0, int(v))
+        v = capped_months(v)
         if v != self._plan.months:
             self._plan.months = v
             self._end_text = ""            # 슬라이더로 바꿨으니 기억해 둔 종료일은 버린다
@@ -1155,6 +1179,11 @@ class Backend(QObject):
             self._summary_changed()
 
     months = Property(int, _get_months, _set_months, notify=monthsChanged)
+
+    @Property(int, constant=True)
+    def maxMonths(self) -> int:
+        """기간 칸이 쓰는 상한. 막는 것은 `_set_months` 지, 화면이 아니다."""
+        return MAX_MONTHS
 
     def _get_end_date(self) -> str:
         """기간의 끝 날짜. 직접 친 날짜가 있으면 그대로, 아니면 기준일에서 months 개월 뒤."""
@@ -1169,7 +1198,10 @@ class Backend(QObject):
         d = parse_date(v)
         if d is None:
             return
-        months = max(0, month_offset(self._plan.basis, d))
+        # 상한을 넘기는 날짜는 상한까지만 받는다. 여기서 안 자르면 `self.months`
+        # 가 잘라도 **값이 안 바뀌어 신호가 안 나가고**, 칸에는 친 날짜가 그대로
+        # 남는다 (`_get_end_date` 는 그 날짜를 안 쓰는데도).
+        months = capped_months(month_offset(self._plan.basis, d))
         if months == self._plan.months:
             self._end_text = d.isoformat()
             self._mark_dirty()
@@ -2053,18 +2085,25 @@ class Backend(QObject):
         self.planImportChanged.emit()
         return self._plan_import_info
 
+    # @Slot 은 하나만 둔다 — QML 은 파일만 넘기고(인자 하나), 비밀번호를 받은
+    # 다시 읽기는 `retryPlanImportWithPassword` 를 거쳐 **파이썬 쪽에서** 부른다.
+    # 오버로드를 둘 겹치면 QML 이 어느 쪽을 잡을지 헷갈린다 (0.20.0 에서 겪었다).
     @Slot(str, result="QVariantMap")
-    def previewPlanImportFile(self, url_or_path: str) -> dict:
+    def previewPlanImportFile(self, url_or_path: str, password: str = "") -> dict:
         """파일을 읽어 미리보기를 만든다 (아직 계획에 넣지 않는다)."""
         path = self._to_path(url_or_path)
+        self._plan_import_path = path
         try:
-            rows, problems, how = parse_plan_file(path)
+            rows, problems, how = parse_plan_file(path, password=password)
         except Exception as e:                      # 파일이 깨졌거나 열 수 없을 때
             self._plan_import, self._plan_import_info = [], {
                 "ok": False, "source": path.name, "how": "",
                 "count": 0, "dupes": 0, "fresh": 0,
                 "capital": 0.0, "income": 0.0, "cost": 0.0,
-                "problems": [f"읽지 못했습니다: {e}"], "problemCount": 1,
+                "problems": [str(e)], "problemCount": 1,
+                # 이 둘이 켜지면 화면이 비밀번호 칸을 띄운다
+                "needsPassword": isinstance(e, (NeedsPassword, WrongPassword)),
+                "wrongPassword": isinstance(e, WrongPassword),
             }
             self.planImportChanged.emit()
             self.failed.emit(f"가져오기 실패: {path.name} — {e}")
@@ -2120,8 +2159,20 @@ class Backend(QObject):
                         "tail": "  ·  ".join(bits)})
         return out
 
+    @Slot(str, result="QVariantMap")
+    def retryPlanImportWithPassword(self, password: str) -> dict:
+        """암호가 걸려 못 읽은 파일을 비밀번호와 함께 다시 읽는다.
+
+        비밀번호는 여기 머물지 않는다 — 넘겨서 쓰고 버린다. 상태 글이나 예외에
+        섞이지 않게 `previewPlanImportFile` 쪽도 까닭만 적는다.
+        """
+        if self._plan_import_path is None:
+            return self._plan_import_info
+        return self.previewPlanImportFile(str(self._plan_import_path), password)
+
     @Slot()
     def cancelPlanImport(self) -> None:
+        self._plan_import_path = None
         if self._plan_import or self._plan_import_info:
             self._plan_import, self._plan_import_info = [], {}
             self.planImportChanged.emit()
@@ -2628,6 +2679,11 @@ class Backend(QObject):
             self.selectionChanged.emit()
 
     def _ledger_touched(self) -> None:
+        # 줄만 새로 고치지 않고 **기간도 다시 민다.** 내역이 바뀌면 보고 있는
+        # 기간도 다시 따져야 하고, 어디선가 모델의 기간이 화면과 어긋나 있었다면
+        # (제목은 99건인데 목록은 '기록이 없습니다') 여기서 제자리로 온다.
+        # 기간이 같으면 `set_period` 는 아무 일도 하지 않는다.
+        self._ledger_model.set_period(self.ledgerPeriod)
         self._ledger_model.refresh()
         self.ledgerChanged.emit()
         self.budgetsChanged.emit()
@@ -3147,17 +3203,22 @@ class Backend(QObject):
         self.importChanged.emit()
         return self._import_info
 
+    # @Slot 하나만 (위 previewPlanImportFile 의 까닭과 같다)
     @Slot(str, result="QVariantMap")
-    def previewImportFile(self, url_or_path: str) -> dict:
+    def previewImportFile(self, url_or_path: str, password: str = "") -> dict:
         """파일을 읽어 미리보기를 만든다 (아직 가계부에 넣지 않는다)."""
         path = self._to_path(url_or_path)
+        self._import_path = path
         try:
-            rows, problems, how = parse_file(path)
+            rows, problems, how = parse_file(path, password=password)
         except Exception as e:                      # 파일이 깨졌거나 열 수 없을 때
             self._import, self._import_info = [], {
                 "ok": False, "source": path.name, "how": "",
                 "count": 0, "dupes": 0, "fresh": 0, "income": 0.0, "cost": 0.0,
-                "problems": [f"읽지 못했습니다: {e}"], "problemCount": 1, "from": "", "to": "",
+                "problems": [str(e)], "problemCount": 1, "from": "", "to": "",
+                # 이 둘이 켜지면 화면이 비밀번호 칸을 띄운다
+                "needsPassword": isinstance(e, (NeedsPassword, WrongPassword)),
+                "wrongPassword": isinstance(e, WrongPassword),
             }
             self.importChanged.emit()
             self.failed.emit(f"가져오기 실패: {path.name} — {e}")
@@ -3182,8 +3243,19 @@ class Backend(QObject):
             out.append({**r, "amountText": ("+" if r["kind"] == "income" else "-") + won(r["amount"])})
         return out
 
+    @Slot(str, result="QVariantMap")
+    def retryImportWithPassword(self, password: str) -> dict:
+        """암호가 걸려 못 읽은 파일을 비밀번호와 함께 다시 읽는다.
+
+        비밀번호는 여기 머물지 않는다 — 넘겨서 쓰고 버린다.
+        """
+        if self._import_path is None:
+            return self._import_info
+        return self.previewImportFile(str(self._import_path), password)
+
     @Slot()
     def cancelImport(self) -> None:
+        self._import_path = None
         if self._import or self._import_info:
             self._import, self._import_info = [], {}
             self.importChanged.emit()
@@ -3210,6 +3282,7 @@ class Backend(QObject):
         if not self._import:
             return 0
         added = 0
+        months: set[str] = set()          # 실제로 넣은 줄들이 어느 달에 떨어졌나
         for r in self._import:
             if skip_dupes and r.get("dupe"):
                 continue
@@ -3220,16 +3293,25 @@ class Backend(QObject):
             self._ws.ledger.add(Entry(r["date"], cat, r["amount"], (r.get("name") or "").strip(),
                                       kind=r["kind"], note=note,
                                       pay=(r.get("pay") or default_pay).strip()))
+            months.add(str(r["date"])[:7])
             added += 1
         if not added:
             self._set_status("넣을 내역이 없습니다 (모두 이미 있는 내역).")
             return 0
         self._import, self._import_info = [], {}
         self.importChanged.emit()
-        if not self._ledger_year:
-            m = self._ws.ledger.months()[0]
-            self._ledger_year, self._ledger_month = m[:4], int(m[5:7])
-            self._ledger_model.set_period(self.ledgerPeriod)
+        # **넣은 것이 보이는 기간으로 맞춘다.** 전에는 보고 있던 기간이 이미
+        # 있으면 그대로 두고, 없을 때만 '가장 최근 달' 로 갔다. 그래서 두 가지가
+        # 생겼다: (1) 넣은 내역이 보고 있던 기간 밖이면 한 줄도 안 보이고,
+        # (2) 11월 98건 + 12월 1건을 넣으면 12월로 가서 **1건만** 보였다
+        # (토스뱅크 거래내역이 그랬다). 한 달에 몰려 있으면 그 달, 여러 달에
+        # 걸쳐 있으면 그 해 전체로 간다.
+        if months:
+            newest = max(months)
+            self._ledger_year = newest[:4]
+            self._ledger_month = 0 if len(months) > 1 else int(newest[5:7])
+            self._ledger_day = ""
+            self._apply_period()
         self._ledger_touched()
         self._set_status(f"가계부로 {added}건을 가져왔습니다.")
         return added
@@ -3744,9 +3826,12 @@ class Backend(QObject):
 
     @ledgerYear.setter
     def ledgerYear(self, y: str) -> None:
-        self._ledger_day = ""
+        # 하루 선택을 지우는 것도 **기간이 바뀌는 일**이다. 전에는 이 줄이 if
+        # 바깥에 있어서, 같은 해를 다시 고르면 하루만 풀리고 모델은 그 하루에
+        # 머물렀다 — 그 하루에 내역이 없으면 목록이 통째로 비어 보였다.
         y = str(y).strip()
-        if y != self._ledger_year:
+        if y != self._ledger_year or self._ledger_day:
+            self._ledger_day = ""
             self._ledger_year = y
             self._apply_period()
 
@@ -3757,9 +3842,9 @@ class Backend(QObject):
 
     @ledgerMonth.setter
     def ledgerMonth(self, m: int) -> None:
-        self._ledger_day = ""
         m = max(0, min(12, int(m)))
-        if m != self._ledger_month:
+        if m != self._ledger_month or self._ledger_day:    # 위 ledgerYear 와 같은 까닭
+            self._ledger_day = ""
             self._ledger_month = m
             self._apply_period()
 
@@ -3857,6 +3942,7 @@ class Backend(QObject):
         self._set_status("가계부를 비웠습니다.")
 
     def _replace_plan(self, plan: Plan) -> None:
+        plan.months = capped_months(plan.months)      # 불러오기·시나리오 갈아타기
         self._plan = plan
         self._cache.clear()
         self._items.set_plan(plan)

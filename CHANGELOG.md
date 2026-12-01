@@ -15,6 +15,366 @@ apart.
 
 ---
 
+## 0.23.0 — 2026-12-01
+
+### Added
+
+- **A password-protected Excel file can now be opened by typing the password.**
+  Bank downloads (Toss Bank's 거래내역 among them) are ECMA-376 encrypted
+  `.xlsx`, which is an OLE container, not a zip. `import_ledger.xlsx_source()`
+  decrypts it **in memory** through `msoffcrypto` (new dependency,
+  `msoffcrypto-tool>=5.4`) and hands openpyxl a `BytesIO`; nothing decrypted is
+  ever written to disk, because that file would be bank data without its
+  password. Both importers pass through the same door —
+  `import_plan._sheets()` too, so the 계획 가져오기 gets it as well.
+- The password itself is never kept. `Backend` remembers only the **path**
+  (`_import_path` / `_plan_import_path`) so `retryImportWithPassword()` can
+  re-read it; the password lives as a slot argument and nowhere else — not in
+  `capital_data.json`, not in the status line, and not in any exception text
+  (`_decrypt_xlsx` deliberately raises its own messages and drops the library's,
+  since `previewImportFile` puts `str(e)` on screen). The QML field is
+  `echoMode: TextInput.Password` and is cleared the moment it is used.
+- `NeedsPassword` and `WrongPassword` are separate exception types (both
+  `ValueError` subclasses, so existing `except ValueError` callers are
+  unaffected). The import dialogs show the password field on `needsPassword`,
+  which is what tells "the file is locked" apart from "the file is broken".
+
+### Changed
+
+- **Two category labels are shorter: `현금/자산` → `현금`, `보증금/매매가` →
+  `보증금`.** The label *is* the serialized value — `Item.to_dict()` writes
+  `category.value` — so both old spellings are now in `CATEGORY_ALIASES`;
+  without them `Category("현금/자산")` raises `ValueError` and a file saved by
+  0.22.0 or earlier does not open at all. `CATEGORY_ALIASES` gained a comment
+  saying so, and `test_old_files_still_open_after_the_deposit_rename` now
+  round-trips both old names. `match_category()` in `import_plan.py` already
+  consults the alias table, so an Excel sheet written with the old names still
+  imports.
+
+### Added (.xls)
+
+- **`.xls` files import now** (신한은행 and others hand out nothing else). The
+  extension is not trusted: `import_ledger.file_kind()` sniffs the first 8 KiB and
+  routes the file, because a bank's `.xls` is one of three different things.
+  A real BIFF workbook (OLE container) goes through `xlrd`, which is optional —
+  without it the message says exactly what to install instead of failing with
+  openpyxl's "File is not a zip file". An **HTML table saved as `.xls`**, very
+  common from Korean banks, is read by `_TableReader` on the stdlib
+  `html.parser`, filling `colspan` with blanks so the columns stay aligned with
+  the header. **Excel 2003 XML (SpreadsheetML)** is read with `xml.etree`,
+  honouring `ss:Index` for the cells a sheet simply omits. Neither needs a new
+  dependency. A file named `.xlsx` whose contents are CSV now works too, and the
+  file dialogs offer `*.xls`.
+
+### Added (bank formats)
+
+- **Per-bank column maps, as data rather than code** (`capital_calc/bank_formats.json`,
+  read by `capital_calc/bank_formats.py`). Header-name guessing cannot sort out
+  columns whose meaning differs between banks: Toss Bank's `계좌번호` is the
+  counterparty's account and must be dropped, while its `거래 유형` is both the
+  income/expense marker and the payment method. A format entry lists the headers
+  that identify it and maps each column to one of `날짜 내용 금액 출금 입금
+  수입지출 분류 결제수단 메모`, to an empty string to drop it, or to a list to
+  send one column to two places; a `값` table rewrites values (`체크카드결제` →
+  `카드`, with `"*"` as the catch-all), and several columns aimed at `메모` are
+  joined with ` · `. `find_header()` prefers a matching format and otherwise
+  falls back to the old name guessing, so banks that are not written down still
+  import. `rows_from_table()` and `find_header()` now carry `{자리: [열 번호들]}`
+  instead of a single column each, and the preview's "어떻게 읽었는지" names the
+  format that matched. `CAPITAL_BANK_FORMATS` points at your own file, which wins.
+  Three formats ship: **신한은행 거래내역조회**, **농협 입출금거래내역** and
+  **토스뱅크 거래내역**. Shinhan hands out a semicolon `.txt` and an `.xls` with
+  the same headers, and like NH it has the columns the other way round: `적요`
+  is the method (카드결제, 오픈뱅킹 이체) while the shop sits in `내용`
+  (한국도로공사), so without a map the ledger filled with "카드결제". Its `적요`
+  feeds both 결제수단 and 분류, which is how `통신` lands as 자동이체 + 통신. The
+  map lists `출금(원)` and `출금` both, since a header that is absent is simply
+  unused — Shinhan's `.xls` and `.txt` carry the same header row, and the two
+  now import to byte-identical rows. The Excel one writes `0` into the money
+  column that does not apply where the text one leaves it empty, which
+  `rows_from_table()` already handled (a falsy 0 falls through to the other
+  column) and which a test now pins. NH puts the
+  transaction method in `거래내용` (현금IC구매, 실시간이체, NH체크) and the shop in
+  `거래기록사항`, so without a map the ledger filled up with "현금IC구매" and lost
+  the merchant; the map swaps them and drops `순번`, `거래후잔액` and the branch
+  column. A value key written as `~말` matches when the value *contains* that
+  word, which is what makes `NH체크`, `체크카드` and `카드결제` all land on `카드`
+  without listing every wording a bank invents.
+- **A trailing notice line is no longer counted as a row that failed.**
+  `rows_from_table()` reported "날짜를 못 읽었습니다" for any row without a
+  readable date, including the sentence NH appends under the table
+  ("고객님이 요청하신 대로 위와 같이 처리하였습니다"), so a clean import still
+  showed "못 읽은 줄 1건". A row with no date **and** no money in any of
+  `amount`/`out`/`inc` is now skipped quietly.
+
+### Fixed
+
+- **The detached item-list window could turn 미래 보기 on but could not change
+  the month it compares against.** 0.21.0 tied the future columns to the plan
+  period (`backend.months`), and the only control for it sat in `Main.qml`'s
+  settings grid — so the pane's own hint read "바꾸려면 위쪽 ＋ / − 를
+  누르세요" while that window has no such button. The control is now
+  `qml/PeriodField.qml`, used by both windows (`compact: true` folds the preset
+  button row away for the window header), and the hint points at the 기간 field
+  instead of a button that may not be there.
+- **The 600개월 cap only guarded one of the two doors.** It lived in the QML
+  field (`IntValidator`, the ＋ button's `enabled`), but `endDate` →
+  `Backend._set_end_date()` wrote `months` straight from `month_offset()`, so a
+  종료일 of 2099-01-01 set 876 — and the field then displayed a number its own
+  validator rejects. `MAX_MONTHS` and `capped_months()` now live in
+  `backend.py`: `_set_months()`, `_set_end_date()`, `Backend.__init__()` and
+  `_replace_plan()` all pass through them, so a hand-edited `capital_data.json`
+  or a loaded scenario is clamped too. QML reads the limit from
+  `backend.maxMonths` rather than hard-coding 600 again.
+  `_set_end_date()` clamps **before** comparing: clamping inside the setter
+  alone would leave `months` unchanged, emit no signal, and strand the typed
+  date in the 종료일 field.
+- **Account numbers turned into payment methods.** `HEADER_KEYS` maps a column
+  whose name contains `계좌` to `pay`, which is right for a "결제계좌: 신한은행"
+  column but wrong for the `계좌번호` column every bank export carries. The
+  numbers went in as payment methods, and since `Ledger.pays_used()` appends
+  every value outside `LEDGER_PAYS`, the payment-method dropdown filled up with
+  `11101048482`-style entries. `import_ledger.pay_label()` now drops a value
+  whose characters are all digits once `-`, `.`, spaces, `*` and brackets are
+  removed and that is eight or more digits long; anything with letters in it
+  (`신한은행`) is kept.
+- **The ledger list stayed on "no records" until the app was restarted.**
+  `qml/LedgerView.qml` decided whether to show the list or the empty-state
+  placeholder with `backend.ledgerItems.rowCount()`. That is a plain method, and
+  `ledgerItems` is a `constant=True` property, so the binding had no change
+  notification to follow: it ran once when the view was built and then only when
+  `calendarOn` toggled. Resetting the model — importing a file, loading a file,
+  undo — refilled the list with rows the ListView never became visible for, which
+  is why the heading counted 98 entries while the pane said the month was empty,
+  and why saving and relaunching "fixed" it. Both bindings now watch
+  `entryList.count`, a notifying ListView property that follows a model reset.
+- **After an import the ledger jumped to the newest *month*, which could show
+  one row out of a hundred — or none at all.** The Toss Bank file held 98 rows
+  in November and 1 in December, so importing 99 entries left the list showing
+  December's single row. Worse, `applyImport()` only moved the period
+  `if not self._ledger_year`, so when a period was already being viewed the
+  entries could land outside it and nothing appeared. It now collects the
+  months it actually wrote and goes to that month when they share one, or to
+  the whole year when they span several.
+- **The ledger list could go empty while its title still counted the entries**
+  ("가계부 내역 · 2026년 (99건)" above "2026년 기록이 없습니다"). The title comes
+  from `ledgerSummary` (counted over `ledgerPeriod`), the list from
+  `LedgerModel._period`, and the two could drift apart: the `ledgerYear` /
+  `ledgerMonth` setters cleared `_ledger_day` **outside** their `if`, so picking
+  the same year or month again dropped the day selection without calling
+  `_apply_period()` — the model stayed on that one day, and if that day had no
+  entries the whole list looked empty. Both setters now treat "a day was
+  cleared" as a change. `_ledger_touched()` also re-asserts the period on every
+  ledger change (a no-op when it already matches), so any such drift heals
+  itself the next time anything is added, edited or imported.
+- **Excel files written by something other than Excel were read as empty.**
+  After the Toss Bank file decrypted, the dialog said "엑셀 '토스뱅크 거래내역'
+  시트 — 날짜·금액 머리글을 찾지 못했습니다", and a peek showed **0 rows** on a
+  sheet that plainly has them. openpyxl's `read_only` mode trusts the sheet's
+  `<dimension>`; writers that are not Excel often leave it empty or as `A1`
+  (the giveaway is openpyxl's "Workbook contains no default style" warning), so
+  iteration stops at the first cell. The new `import_ledger.open_sheets()`
+  calls `reset_dimensions()` to make it scan to the end and, if that still
+  yields nothing, re-opens the workbook without `read_only` — the slow path is
+  paid only when the fast one found no rows at all. Verified against a copy of
+  a healthy workbook with its `<dimension>` rewritten to `A1`: 1 row before,
+  3 after, and a healthy file reads the same either way.
+- `_rows_from_xlsx()` now takes **the first sheet that has rows** instead of
+  sheet 0; bank files sometimes put a notice or summary on the first sheet.
+  `import_plan._sheets()` shares `open_sheets()`, so the 계획 가져오기 is fixed
+  by the same change.
+- **A password-protected Excel file now says so.** Toss Bank's 거래내역
+  download is an ECMA-376 encrypted `.xlsx`, which is an OLE container rather
+  than a zip, so `openpyxl` raised `File is not a zip file` and the import
+  dialog showed exactly that — nothing about a password. `read_table()` now
+  checks the first eight bytes for the OLE magic and reads the container's
+  stream names (UTF-16LE, readable without the password): `EncryptedPackage`
+  means encrypted, `Workbook`/`Book` means an old `.xls`. Each gets its own
+  message saying what to do. Opening such a file is still not supported — this
+  only explains the failure. Both importers share `read_table()`, so the plan
+  importer gets it too.
+- **The import error was printed twice** — "읽지 못했습니다. 읽지 못했습니다:
+  File is not a zip file". `ImportDialog.qml`/`PlanImportDialog.qml` prefix the
+  label themselves, and `previewImportFile()`/`previewPlanImportFile()` were
+  putting it in `problems[0]` as well. The backend now passes the bare reason.
+- `ItemListPane.futureSwitchVisible` is gone. Nothing ever set it to `false`,
+  and the comment above it claimed the detached window has no 미래 보기 switch —
+  it has had one since 0.18.0.
+
+### 더한 것
+
+- **암호가 걸린 엑셀을 비밀번호를 넣어 열 수 있습니다.** 은행 내려받기(토스뱅크
+  거래내역도)는 ECMA-376 으로 암호화된 `.xlsx` 인데, 이건 zip 이 아니라 OLE
+  통입니다. `import_ledger.xlsx_source()` 가 `msoffcrypto`(새 의존성
+  `msoffcrypto-tool>=5.4`)로 **메모리에서** 풀어 openpyxl 에 `BytesIO` 를
+  넘깁니다. 푼 것을 **디스크에 쓰지 않습니다** — 그 파일은 암호 없는 은행
+  자료이기 때문입니다. 두 가져오기가 같은 문을 지납니다
+  (`import_plan._sheets()` 도 그래서 계획 가져오기도 함께 됩니다).
+- **비밀번호는 들고 있지 않습니다.** `Backend` 는 **파일 경로만** 기억해
+  (`_import_path`·`_plan_import_path`) `retryImportWithPassword()` 가 그 파일을
+  다시 읽습니다. 비밀번호는 슬롯 인자로만 살고 `capital_data.json` 에도, 상태
+  줄에도, 예외 글에도 들어가지 않습니다 — `_decrypt_xlsx` 는 라이브러리 예외를
+  버리고 제 말만 올립니다 (`previewImportFile` 이 `str(e)` 를 화면에 그대로
+  띄우기 때문입니다). 화면 칸은 `echoMode: TextInput.Password` 이고 쓰는 즉시
+  비웁니다.
+- `NeedsPassword`·`WrongPassword` 를 **따로 세운 예외**로 두었습니다(둘 다
+  `ValueError` 의 아래라 `except ValueError` 로 받던 자리는 그대로입니다).
+  가져오기 창은 `needsPassword` 를 보고 비밀번호 칸을 띄웁니다 — '잠긴 파일'과
+  '깨진 파일'을 가르는 것이 이 칸입니다.
+
+### 바뀐 것
+
+- **분류 이름 둘이 짧아졌습니다: `현금/자산` → `현금`, `보증금/매매가` →
+  `보증금`.** 저장 파일에 들어가는 값이 **바로 이 이름**이어서
+  (`Item.to_dict` 가 `category.value` 를 적습니다) 옛 이름 둘을
+  `CATEGORY_ALIASES` 에 넣었습니다 — 없으면 `Category("현금/자산")` 이
+  `ValueError` 를 내고 0.22.0 까지 저장한 파일이 **아예 안 열립니다.**
+  `CATEGORY_ALIASES` 에 그 까닭을 주석으로 적고,
+  `test_old_files_still_open_after_the_deposit_rename` 이 옛 이름 둘을 다
+  왕복합니다. 엑셀 가져오기(`import_plan.match_category`)는 이미 알리아스를
+  보므로 옛 이름으로 적은 표도 그대로 읽힙니다.
+
+### 더한 것 (.xls)
+
+- **`.xls` 도 가져옵니다** (신한은행처럼 그것밖에 안 주는 곳이 있습니다).
+  확장자는 믿지 않습니다 — `import_ledger.file_kind()` 가 앞 8 KiB 를 들여다보고
+  가릅니다. 은행이 '.xls' 라고 주는 것이 사실 셋 중 하나이기 때문입니다.
+  **진짜 옛 엑셀**(BIFF, OLE 통)은 `xlrd` 로 읽습니다. 이것만 따로 받아야 하고,
+  없으면 무엇을 받으라고 **말해 줍니다** — 전에는 openpyxl 이 내는
+  `File is not a zip file` 만 떴습니다. **이름만 .xls 인 HTML 표**(한국 은행에
+  아주 흔합니다)는 파이썬에 딸려 오는 `html.parser` 로 읽습니다 — `_TableReader`
+  가 `colspan` 을 빈 칸으로 메워서 머리글과 값이 밀리지 않게 합니다.
+  **엑셀 2003 XML**은 `xml.etree` 로 읽고, 시트가 아예 안 적는 빈 칸은
+  `ss:Index` 로 메웁니다. 뒤의 둘은 받을 것이 없습니다. 이름이 `.xlsx` 인데 속이
+  CSV 인 파일도 읽히고, 파일 고르는 창에 `*.xls` 가 들어갑니다.
+
+### 더한 것 (은행 양식)
+
+- **은행별 칸 지도를 코드가 아니라 데이터로** (`capital_calc/bank_formats.json`,
+  읽는 쪽은 `capital_calc/bank_formats.py`). 머리글 이름 짐작만으로는 **추려낼 수가
+  없습니다** — 토스뱅크의 `계좌번호` 는 이름만 보면 결제수단 같지만 상대 계좌라
+  버려야 하고, `거래 유형` 은 수입/지출이면서 결제수단입니다. 양식 한 칸에
+  '이 머리글들이 다 있으면 이 양식' 과 칸 지도를 적습니다: 자리는 `날짜 내용 금액
+  출금 입금 수입지출 분류 결제수단 메모`, 빈 문자열이면 그 칸을 **버리고**, 목록으로
+  적으면 한 칸을 두 자리로 보냅니다. `값` 표로 말을 바꿔 적을 수 있고
+  (`체크카드결제` → `카드`, `"*"` 는 그 밖의 모든 말), `메모` 로 보낸 칸이 여럿이면
+  ` · ` 로 이어 붙입니다. `find_header()` 는 짝이 맞는 양식을 먼저 쓰고, 없으면
+  예전처럼 이름으로 짐작하므로 **적어 두지 않은 은행도 그대로 읽힙니다.**
+  그러느라 `find_header()`·`rows_from_table()` 이 `{자리: 열 번호}` 대신
+  `{자리: [열 번호들]}` 를 들고 다닙니다. 미리보기의 '어떻게 읽었는지' 에 어느
+  양식이 걸렸는지 보입니다. 내 양식 파일은 `CAPITAL_BANK_FORMATS` 로 가리킵니다.
+  양식 셋이 함께 들어갑니다 — **신한은행 거래내역조회**, **농협 입출금거래내역**,
+  **토스뱅크 거래내역**. 신한은 세미콜론 `.txt` 와 `.xls` 를 같은 머리글로 주는데,
+  농협과 똑같이 칸이 뒤집혀 있습니다 — `적요` 가 수단(카드결제·오픈뱅킹 이체)이고
+  상호는 `내용`(한국도로공사)입니다. 지도가 없으면 가계부가 '카드결제' 로만
+  채워졌습니다. 신한의 `적요` 는 **결제수단과 분류 둘 다**로 보내서 `통신` 이
+  자동이체 + 통신 분류로 들어갑니다. 머리글은 `출금(원)` 과 `출금` 을 둘 다 적어
+  뒀습니다 — 없는 쪽은 그냥 안 쓰입니다. 신한의 `.xls` 와 `.txt` 는 머리글이 같고,
+  이제 **두 파일이 한 줄도 다르지 않게** 들어옵니다. 엑셀판은 해당 없는 금액 칸에
+  빈 칸 대신 `0` 을 적는데, `rows_from_table()` 이 이미 0 을 거짓으로 보고 반대쪽
+  칸으로 넘어가도록 돼 있었습니다 (그 덕에 지출이 수입으로 뒤집히지 않습니다).
+  테스트로 묶어 뒀습니다.
+  농협은 `거래내용` 이 수단(현금IC구매·실시간이체·NH체크)이고 상호는
+  `거래기록사항` 에 있어서, 지도가 없으면 가계부에 '현금IC구매' 만 쌓이고 어디서
+  썼는지가 사라졌습니다. 지도가 둘을 바꿔 넣고 `순번`·`거래후잔액`·`거래점` 은
+  버립니다. 값 표의 `~말` 은 **그 말이 들어 있으면** 걸리는 규칙이라,
+  `NH체크`·`체크카드`·`카드결제` 를 하나하나 적지 않아도 다 `카드` 가 됩니다.
+- **맨 아래 안내 문장을 '못 읽은 줄' 로 세던 것.** `rows_from_table()` 이 날짜를
+  못 읽은 줄을 모두 까닭으로 올려서, 농협 파일 끝에 붙는 '고객님이 요청하신 대로
+  위와 같이 처리하였습니다' 한 줄 때문에 멀쩡한 가져오기에도 '못 읽은 줄 1건' 이
+  떴습니다. 날짜도 없고 `amount`·`out`·`inc` 어디에도 금액이 없으면 조용히
+  건너뜁니다.
+
+### 고친 것
+
+- **떼어 낸 항목 목록 창에서는 미래 보기를 켤 수는 있어도 견줄 시점을 바꿀 수가
+  없었습니다.** 0.21.0 에서 미래 칸을 계획 기간(`backend.months`)에 묶었는데,
+  그 기간 칸은 `Main.qml` 설정 줄에만 있었습니다. 그래서 목록 안 안내 글은
+  "바꾸려면 위쪽 ＋ / − 를 누르세요" 라고 하면서 **그 창에 없는 단추**를
+  가리키고 있었습니다. 칸을 `qml/PeriodField.qml` 로 떼어 두 창이 같은 것을
+  쓰고(`compact: true` 면 단추 줄을 접어 창 머리에 한 줄로 섭니다), 안내 글은
+  단추가 아니라 '기간' 칸을 가리킵니다.
+- **600개월 상한이 문 한쪽에만 걸려 있었습니다.** 상한은 QML 쪽
+  (`IntValidator`, ＋ 단추의 `enabled`)에만 있었고, 종료일은
+  `Backend._set_end_date()` 가 `month_offset()` 값을 그대로 `months` 에
+  밀어 넣었습니다 — 종료일에 `2099-01-01` 을 치면 **876** 이 들어갔고, 그러면
+  기간 칸은 제 validator 가 안 받는 수를 띄우고 있게 됩니다. 이제
+  `MAX_MONTHS` 와 `capped_months()` 가 `backend.py` 에 있고
+  `_set_months()`·`_set_end_date()`·`Backend.__init__()`·`_replace_plan()` 이
+  모두 그 문을 지납니다 — 손으로 고친 `capital_data.json` 이나 갈아탄
+  시나리오도 잘라서 받습니다. QML 은 600 을 또 적어 두지 않고
+  `backend.maxMonths` 를 읽습니다.
+  `_set_end_date()` 는 **견주기 전에** 자릅니다. 세터 안에서만 자르면 기간이
+  안 바뀌어 신호가 나가지 않고, 종료일 칸에는 친 날짜가 그대로 남습니다.
+- **계좌번호가 결제수단으로 들어오던 것.** `HEADER_KEYS` 는 이름에 `계좌` 가
+  들어간 칸을 `pay` 로 봅니다 — '결제계좌: 신한은행' 같은 칸에는 맞지만, 은행
+  파일마다 달려 있는 `계좌번호` 칸에는 틀립니다. 번호가 그대로 결제수단이 되고,
+  `Ledger.pays_used()` 가 `LEDGER_PAYS` 에 없는 값을 다 뒤에 붙이기 때문에
+  결제수단 고르는 칸이 `11101048482` 같은 번호 목록이 됐습니다. 이제
+  `import_ledger.pay_label()` 이 `-` `.` 공백 `*` 괄호를 뺀 나머지가 전부 숫자이고
+  여덟 자 이상이면 버립니다. 글자가 섞인 값(`신한은행`)은 그대로 둡니다.
+- **앱을 다시 띄우기 전까지 목록이 '기록이 없습니다' 에서 안 돌아오던 것.**
+  `qml/LedgerView.qml` 이 목록을 보일지 빈 자리 안내를 보일지
+  `backend.ledgerItems.rowCount()` 로 정하고 있었습니다. 이건 그냥 **함수**이고
+  `ledgerItems` 도 `constant=True` 속성이라, 바인딩이 따라갈 알림이 없습니다 —
+  화면을 만들 때 한 번, 그리고 `calendarOn` 이 바뀔 때만 다시 돌았습니다. 그래서
+  모델이 다시 채워져도(파일에서 가져오기·불러오기·되돌리기) ListView 는 숨은
+  채였고, 제목은 98건인데 칸에는 '그 달 기록이 없습니다' 가 떴습니다. 저장하고
+  다시 띄우면 보였던 것도 이 때문입니다(창을 새로 만들 때 이미 98줄이라서).
+  이제 두 바인딩이 `entryList.count` 를 봅니다 — 모델이 reset 되면 따라 바뀌는,
+  알림이 있는 ListView 속성입니다.
+- **가져온 뒤 '가장 최근 달' 로 가는 바람에, 백 건을 넣고도 한 줄만(또는 한
+  줄도) 안 보이던 것.** 토스뱅크 파일은 11월 98건 + 12월 1건이어서, 99건을
+  넣으면 12월로 가 **1건**만 섰습니다. 게다가 `applyImport()` 는
+  `if not self._ledger_year` 일 때만 기간을 옮겨서, 이미 어떤 기간을 보고 있었다면
+  넣은 내역이 그 기간 밖일 때 **한 줄도** 안 보였습니다. 이제 실제로 넣은 줄들이
+  어느 달에 떨어졌는지 모아 두었다가, 한 달에 몰려 있으면 그 달로, 여러 달에
+  걸쳐 있으면 **그 해 전체**로 갑니다.
+- **제목은 건수를 세는데 목록은 비어 보이던 것**
+  (`가계부 내역 · 2026년 (99건)` 아래에 `2026년 기록이 없습니다`). 제목은
+  `ledgerSummary`(`ledgerPeriod` 로 센 것)에서 오고 목록은 `LedgerModel._period`
+  로 추린 줄인데, 이 둘이 어긋날 수 있었습니다 — `ledgerYear`·`ledgerMonth`
+  설정자가 `_ledger_day` 를 **if 바깥에서** 비웠기 때문입니다. 같은 해나 같은
+  달을 다시 고르면 하루 선택만 풀리고 `_apply_period()` 는 안 불려, 모델은 그
+  하루에 머물렀습니다. 그 하루에 내역이 없으면 목록이 통째로 비어 보였습니다.
+  이제 두 설정자 모두 '하루 선택이 풀린 것' 도 바뀐 것으로 봅니다. 그리고
+  `_ledger_touched()` 가 내역이 바뀔 때마다 기간을 **다시 밀어** 줍니다(같으면
+  아무 일도 안 합니다) — 어떤 길로 어긋났든 다음에 무언가를 더하거나 고치거나
+  가져오면 제자리로 옵니다.
+- **엑셀이 아닌 프로그램이 만든 엑셀을 빈 파일로 읽던 것.** 토스뱅크 파일이
+  암호가 풀린 뒤에도 `엑셀 '토스뱅크 거래내역' 시트 — 날짜·금액 머리글을 찾지
+  못했습니다` 가 떴고, 들여다보니 줄이 분명히 있는 시트가 **0줄**로 읽히고
+  있었습니다. openpyxl 의 `read_only` 모드는 시트가 적어 둔 `<dimension>` 을
+  믿는데, 엑셀이 아닌 프로그램이 만든 파일은 그 칸이 비었거나 `A1` 로만 적혀
+  있는 일이 있습니다(openpyxl 의 `Workbook contains no default style` 경고가 그
+  표시입니다). 그러면 첫 칸에서 훑기가 끝납니다. 새로 둔
+  `import_ledger.open_sheets()` 가 `reset_dimensions()` 로 그 값을 잊게 해 끝까지
+  훑고, 그래도 한 줄도 없으면 `read_only` 없이 다시 엽니다 — 느린 길은 **한 줄도
+  못 읽었을 때만** 지납니다. 멀쩡한 파일의 `<dimension>` 만 `A1` 로 바꿔 둔
+  사본으로 확인했습니다: 고치기 전 1줄, 고친 뒤 3줄, 멀쩡한 파일은 양쪽 다 같음.
+- `_rows_from_xlsx()` 가 시트 0번 대신 **줄이 있는 첫 시트**를 씁니다. 은행
+  파일은 첫 장이 안내·요약이고 거래가 그 다음 장인 일이 있습니다.
+  `import_plan._sheets()` 도 `open_sheets()` 를 함께 쓰므로 계획 가져오기도
+  같이 고쳐졌습니다.
+- **암호 걸린 엑셀이 왜 안 열리는지 말해 줍니다.** 토스뱅크 거래내역
+  내려받기가 ECMA-376 으로 암호화된 `.xlsx` 인데, 이건 zip 이 아니라 OLE 통이라
+  `openpyxl` 이 `File is not a zip file` 을 냈고 가져오기 창에 그 말이 그대로
+  떴습니다 — 비밀번호 이야기는 어디에도 없었습니다. 이제 `read_table()` 이 첫
+  여덟 글자로 OLE 통인지 보고, 통 안의 스트림 이름(UTF-16LE 라 비밀번호 없이도
+  이름은 읽힙니다)으로 가릅니다 — `EncryptedPackage` 면 암호,
+  `Workbook`/`Book` 이면 옛 `.xls`. 각각 무엇을 하면 되는지 적어 줍니다.
+  **여는 것은 아직 안 됩니다** — 왜 못 읽는지만 말해 줍니다. 두 가져오기가
+  `read_table()` 을 같이 쓰므로 계획 가져오기도 함께 고쳐졌습니다.
+- **가져오기 오류가 두 번 찍히던 것** — "읽지 못했습니다. 읽지 못했습니다:
+  File is not a zip file". `ImportDialog.qml`·`PlanImportDialog.qml` 이 그 말을
+  앞에 붙이는데 `previewImportFile()`·`previewPlanImportFile()` 도 같은 말을
+  `problems[0]` 에 넣고 있었습니다. 이제 백엔드는 까닭만 넘깁니다.
+- `ItemListPane.futureSwitchVisible` 을 걷었습니다. 아무도 `false` 를 주지
+  않았고, 그 위 주석은 떼어 낸 창에 미래 보기 스위치가 없다고 적혀 있었습니다 —
+  0.18.0 부터 거기도 섭니다.
+
+---
+
 ## 0.22.0 — 2026-11-25
 
 ### Added

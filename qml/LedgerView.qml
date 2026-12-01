@@ -526,11 +526,14 @@ RowLayout {
                 }
             }
 
-            // 기록이 없을 때
+            // 기록이 없을 때.
+            // **`entryList.count` 에 묶는다.** `backend.ledgerItems.rowCount()` 는
+            // 함수라 알림이 없어서, 모델이 다시 채워져도 바인딩이 다시 돌지 않았다
+            // (가져오거나 불러온 뒤 제목은 98건인데 목록은 '기록이 없습니다' 였다).
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                visible: !view.calendarOn && backend.ledgerItems.rowCount() === 0
+                visible: !view.calendarOn && entryList.count === 0
                 spacing: 8
                 Item { Layout.fillHeight: true }
                 Text {
@@ -655,7 +658,7 @@ RowLayout {
                 id: entryList
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                visible: !view.calendarOn && backend.ledgerItems.rowCount() > 0
+                visible: !view.calendarOn && entryList.count > 0
                 clip: true
                 spacing: 4
                 model: backend.ledgerItems

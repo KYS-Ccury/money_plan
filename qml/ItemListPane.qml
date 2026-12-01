@@ -10,9 +10,11 @@ import QtQuick.Layouts
 Card {
     id: pane
 
-    // '미래 목록' 스위치는 바깥(본 창)이 쥐고 있다 — 따로 띄운 창에는 그 칸이 없다
+    // '미래 보기' 스위치는 목록이 들고 있다 — **두 창에 다 선다.** 켜고 끄는
+    // 것만 바깥이 쥔다(창마다 따로 켤 수 있게). 전에는 `futureSwitchVisible` 로
+    // 숨길 수 있게 해 두었지만 아무도 false 를 주지 않았고, 주석은 떼어 낸 창에
+    // 그 칸이 없다고 적혀 있었다 — 0.18.0 부터 거기도 선다.
     property bool futureOpen: false
-    property bool futureSwitchVisible: true
     signal futureToggled(bool on)
 
     // 미래 보기 — **같은 줄에** '그때 금액' 과 '오늘 대비' 칸을 더한다.
@@ -202,7 +204,6 @@ Card {
                 }
             }
             Row {
-                visible: pane.futureSwitchVisible
                 spacing: 6
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
@@ -225,12 +226,14 @@ Card {
                 text: "헤더를 누르면 접기/펼치기  ·  ▲▼ 는 같은 분류 안에서 옮깁니다"
                 color: Theme.textDim; font.pixelSize: 11
             }
-            // 시점을 바꾸는 자리는 하나뿐이다 — 어디인지 적어 둔다
+            // 시점을 바꾸는 자리는 '기간' 칸 하나뿐이다 — 어디인지 적어 둔다.
+            // 떼어 낸 창에도 그 칸이 서므로(머리에 PeriodField 를 끼웠다) 이
+            // 안내가 양쪽 창에서 다 맞는 말이 되었다.
             Text {
                 visible: pane.futureOpen
                 height: 28
                 verticalAlignment: Text.AlignVCenter
-                text: "위 " + backend.months + "개월 기간과 견줍니다  ·  바꾸려면 위쪽 ＋ / − 를 누르세요"
+                text: "위 " + backend.months + "개월 기간과 견줍니다  ·  바꾸려면 '기간' 칸을 고치세요"
                 color: Theme.textDim; font.pixelSize: 11
                 elide: Text.ElideRight
             }

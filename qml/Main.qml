@@ -830,132 +830,16 @@ ApplicationWindow {
                         value: backend.endDate
                         onEdited: (v) => backend.endDate = v
                     }
-                    // 기간은 기준일과 종료일 사이에서 나온다. 치는 칸과 ± 와 단추가
-                    // 모두 같은 `backend.months` 를 밀고, 그러면 종료일이 따라 움직인다.
+                    // 기간은 기준일과 종료일 사이에서 나온다. 칸 하나가 `backend.months` 를
+                    // 밀고, 그러면 종료일이 따라 움직인다.
                     //
-                    // 읽기만 하던 `기간 N개월` 글씨 자리에 **입력칸을 앉혔다.** 폭이
-                    // 모자라 단추 줄에 끼울 수가 없었고(이 칸은 넷이 한 줄에 서는
-                    // 그리드 안이다), 읽던 숫자와 고치는 숫자가 같은 자리에 있는 편이
-                    // 눈이 덜 움직인다.
-                    ColumnLayout {
-                        id: periodBox
+                    // 칸 자체는 PeriodField.qml 에 있다 — **떼어 낸 항목 목록 창에도
+                    // 같은 칸이 서야** 해서다. 기간이 미래 보기 시점까지 겸하는데,
+                    // 그 창에는 바꿀 자리가 없어 목록의 안내 글이 없는 단추를
+                    // 가리키고 있었다.
+                    PeriodField {
                         Layout.fillWidth: false
                         Layout.alignment: Qt.AlignBottom
-                        spacing: 2
-
-                        // 600개월(50년)에서 끊는다. 기간은 달마다 수지를 다시 세므로
-                        // 손이 미끄러져 99999 가 들어가면 그 자리에서 한참 멈춘다.
-                        readonly property int maxMonths: 600
-                        // 18 → "1년 6개월". 12 로 안 떨어지면 개월로만 읽는다
-                        function periodText(m) {
-                            if (m < 12) return m + "개월"
-                            var y = Math.floor(m / 12), r = m % 12
-                            return r === 0 ? y + "년" : y + "년 " + r + "개월"
-                        }
-                        function commit(v) {
-                            // 칸을 비우면 parseInt 가 NaN 을 준다. 그대로 넘기면 파이썬
-                            // 쪽 int(NaN) 에서 터지므로, 여기서 막고 쓰던 값을 되비친다.
-                            if (isNaN(v)) { monthsField.sync(); return }
-                            v = Math.max(0, Math.min(periodBox.maxMonths, Math.round(v)))
-                            if (v !== backend.months) backend.months = v
-                            monthsField.sync()      // 걸러진 값(600 넘김 등)을 칸에 되비친다
-                        }
-
-                        RowLayout {
-                            spacing: 4
-                            Text {
-                                text: "기간"
-                                color: Theme.textDim; font.pixelSize: 12
-                            }
-                            TextField {
-                                id: monthsField
-                                objectName: "monthsField"
-                                Layout.preferredWidth: 54
-                                implicitHeight: 32
-                                topPadding: 4; bottomPadding: 4
-                                font.pixelSize: 14
-                                horizontalAlignment: TextInput.AlignHCenter
-                                inputMethodHints: Qt.ImhDigitsOnly
-                                validator: IntValidator { bottom: 0; top: periodBox.maxMonths }
-                                text: backend.months
-                                // 치는 중간값("1" → "18")으로 기간이 출렁이지 않게 잠깐 기다린다.
-                                // DateField 도 같은 수를 쓴다.
-                                Timer {
-                                    id: monthsTimer
-                                    interval: 250
-                                    onTriggered: periodBox.commit(parseInt(monthsField.text, 10))
-                                }
-                                function sync() {
-                                    if (!activeFocus) text = String(backend.months)
-                                }
-                                onTextEdited: monthsTimer.restart()
-                                onEditingFinished: {
-                                    monthsTimer.stop()
-                                    periodBox.commit(parseInt(text, 10))
-                                }
-                                // 칸 안에서 ↑↓ 는 한 달, PageUp/PageDown 은 한 해씩
-                                Keys.onUpPressed: periodBox.commit(backend.months + 1)
-                                Keys.onDownPressed: periodBox.commit(backend.months - 1)
-                                Keys.onPressed: function (e) {
-                                    if (e.key === Qt.Key_PageUp) { periodBox.commit(backend.months + 12); e.accepted = true }
-                                    else if (e.key === Qt.Key_PageDown) { periodBox.commit(backend.months - 12); e.accepted = true }
-                                }
-                                Connections {
-                                    target: backend
-                                    function onMonthsChanged() { monthsField.sync() }
-                                }
-                                ToolTip.visible: hovered && !activeFocus; ToolTip.delay: 700
-                                ToolTip.text: "개월 수를 바로 칩니다  ·  ↑↓ 한 달, PageUp/PageDown 한 해"
-                            }
-                            Text {
-                                text: "개월"
-                                color: Theme.textDim; font.pixelSize: 12
-                            }
-                            // 12 가 넘으면 몇 년 몇 달인지 같이 읽어 준다 (18 → 1년 6개월)
-                            Text {
-                                visible: backend.months >= 12
-                                text: "· " + periodBox.periodText(backend.months)
-                                color: Theme.accent; font.pixelSize: 12
-                            }
-                        }
-                        RowLayout {
-                            spacing: 4
-                            ToolButton {
-                                text: "−"
-                                font.pixelSize: 16
-                                implicitWidth: 34; implicitHeight: 40
-                                enabled: backend.months > 0
-                                // 꾹 누르면 계속 줄어들어 기간이 저도 모르게 멀리 가 버린다 → 한 번에 한 달
-                                onClicked: periodBox.commit(backend.months - 1)
-                                ToolTip.visible: hovered; ToolTip.delay: 700
-                                ToolTip.text: "종료일을 한 달 당기기"
-                            }
-                            Repeater {
-                                model: [{t: "3개월", m: 3}, {t: "6개월", m: 6}, {t: "1년", m: 12},
-                                        {t: "2년", m: 24}, {t: "3년", m: 36}, {t: "5년", m: 60}]
-                                ToolButton {
-                                    required property var modelData
-                                    text: modelData.t
-                                    font.pixelSize: 12
-                                    implicitHeight: 40
-                                    // checkable 을 쓰면 누르는 순간 바인딩이 끊겨 기간이 바뀌어도
-                                    // 계속 켜진 채로 남는다. 바인딩만으로 지금 기간을 표시한다.
-                                    highlighted: backend.months === modelData.m
-                                    onClicked: periodBox.commit(modelData.m)
-                                    ToolTip.visible: hovered; ToolTip.delay: 700
-                                    ToolTip.text: "종료일을 기준일 + " + modelData.t + " 로"
-                                }
-                            }
-                            ToolButton {
-                                text: "＋"
-                                font.pixelSize: 14
-                                implicitWidth: 34; implicitHeight: 40
-                                enabled: backend.months < periodBox.maxMonths
-                                onClicked: periodBox.commit(backend.months + 1)
-                                ToolTip.visible: hovered; ToolTip.delay: 700
-                                ToolTip.text: "종료일을 한 달 미루기"
-                            }
-                        }
                     }
                     SliderInput {
                         label: "목표 자본금"

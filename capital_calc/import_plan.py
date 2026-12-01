@@ -15,7 +15,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .import_ledger import _clean, _decode, _rows_from_csv, parse_amount, parse_date_text, read_table
+from .import_ledger import (_clean, _decode, _rows_from_csv, open_sheets, parse_amount,
+                            parse_date_text, read_table, xlsx_source)
 from .model import (CATEGORY_ALIASES, CATEGORY_INFO, HOUSING_BUY, HOUSING_TYPE_LIST,
                     MONTHLY_SHAPES, REPAY_METHOD_LIST, REPAY_METHODS, Category)
 
@@ -476,35 +477,38 @@ def parse_text(text: str, default_year: int | None = None) -> tuple[list[dict], 
     return got, problems, "줄마다 금액과 분류를 찾아 읽음"
 
 
-def _sheets(path: Path) -> list[tuple[str, list[list[str]]]]:
+def _sheets(path: Path, password: str = "") -> list[tuple[str, list[list[str]]]]:
     """엑셀의 **모든 시트**를 표로. 우리가 내보낸 파일은 첫 시트가 '요약' 이라서
-    첫 시트만 보면 항목을 영영 못 찾는다. '항목' 이 이름에 든 시트를 먼저 본다."""
-    from openpyxl import load_workbook
+    첫 시트만 보면 항목을 영영 못 찾는다. '항목' 이 이름에 든 시트를 먼저 본다.
 
-    wb = load_workbook(path, read_only=True, data_only=True)
-    out: list[tuple[str, list[list[str]]]] = []
-    for name in wb.sheetnames:
-        ws = wb[name]
-        rows = [[_clean(c) for c in row] for row in ws.iter_rows(values_only=True)]
-        out.append((name, [r for r in rows if any(c for c in r)]))
-    wb.close()
+    암호가 걸렸으면 `xlsx_source` 가 메모리에서 풀어 준다 (가계부 가져오기와
+    같은 문이다). 비밀번호가 없거나 틀리면 거기서 예외가 난다.
+
+    시트를 읽는 일 자체는 `open_sheets` 가 한다 — 엑셀이 아닌 프로그램이 만든
+    파일이 0줄로 읽히던 것도 거기서 함께 막는다.
+    """
+    out = open_sheets(xlsx_source(path, password))
     out.sort(key=lambda s: 0 if "항목" in s[0] else 1)
     return out
 
 
-def parse_file(path: str | Path, default_year: int | None = None) -> tuple[list[dict], list[str], str]:
-    """파일 → (항목, 까닭들, 어떻게 읽었는지). 읽을 수 없으면 예외를 낸다."""
+def parse_file(path: str | Path, default_year: int | None = None,
+               password: str = "") -> tuple[list[dict], list[str], str]:
+    """파일 → (항목, 까닭들, 어떻게 읽었는지). 읽을 수 없으면 예외를 낸다.
+
+    password 는 암호가 걸린 엑셀일 때만 쓰인다 (평범한 파일에서는 무시된다).
+    """
     p = Path(path)
     if p.suffix.lower() in (".xlsx", ".xlsm"):
         last: list[str] = []
-        for name, rows in _sheets(p):
+        for name, rows in _sheets(p, password):
             got, problems = rows_from_table(rows, default_year)
             if got:
                 return got, problems, f"머리글을 찾아 읽음 (엑셀 '{name}' 시트)"
             last = problems or last
         return [], last, "엑셀에서 이름·분류·금액 머리글을 찾지 못했습니다"
 
-    rows, how = read_table(p)
+    rows, how = read_table(p, password)
     got, problems = rows_from_table(rows, default_year)
     if got:
         return got, problems, f"머리글을 찾아 읽음 ({how})"

@@ -16,9 +16,18 @@ Popup {
     function start() {
         backend.cancelImport()
         pasteArea.text = ""
+        pwField.text = ""
         dlg.skipDupes = true
         dlg.defaultPay = ""
         open()
+    }
+
+    // 비밀번호를 받아 그 파일을 다시 읽는다. 칸은 바로 비운다 — 틀렸으면
+    // 다시 치게 하는 편이, 비밀번호를 화면에 남겨 두는 것보다 낫다.
+    function unlock() {
+        if (pwField.text.length === 0) return
+        backend.retryImportWithPassword(pwField.text)
+        pwField.text = ""
     }
 
     function readPasted() {
@@ -58,8 +67,8 @@ Popup {
         id: fileDialog
         title: "가계부 내역 가져오기"
         fileMode: FileDialog.OpenFile
-        nameFilters: ["가져올 수 있는 파일 (*.csv *.xlsx *.xlsm *.txt *.tsv)",
-                      "CSV (*.csv)", "엑셀 (*.xlsx *.xlsm)", "텍스트 (*.txt *.tsv)",
+        nameFilters: ["가져올 수 있는 파일 (*.csv *.xlsx *.xlsm *.xls *.txt *.tsv)",
+                      "CSV (*.csv)", "엑셀 (*.xlsx *.xlsm *.xls)", "텍스트 (*.txt *.tsv)",
                       "모든 파일 (*)"]
         onAccepted: backend.previewImportFile(selectedFile.toString())
     }
@@ -169,6 +178,43 @@ Popup {
             text: "읽지 못했습니다. "
                   + (dlg.info.problems && dlg.info.problems.length > 0 ? dlg.info.problems[0] : "")
             color: Theme.red; font.pixelSize: 12; wrapMode: Text.Wrap
+        }
+
+        // 암호가 걸린 엑셀일 때만 선다. 비밀번호는 **아무 데도 저장하지 않는다** —
+        // 넘기고 바로 칸을 비우고, 백엔드도 들고 있지 않는다 (파일 경로만 기억한다).
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: dlg.info.needsPassword === true
+            spacing: 4
+            RowLayout {
+                spacing: 8
+                Text {
+                    text: "비밀번호"; color: Theme.text; font.pixelSize: 13
+                }
+                TextField {
+                    id: pwField
+                    objectName: "importPassword"
+                    Layout.preferredWidth: 240
+                    implicitHeight: 34
+                    echoMode: TextInput.Password
+                    placeholderText: "엑셀 파일 비밀번호"
+                    font.pixelSize: 13
+                    onAccepted: dlg.unlock()          // 엔터로도 열린다
+                }
+                Button {
+                    objectName: "importUnlock"
+                    text: "열기"
+                    highlighted: true
+                    enabled: pwField.text.length > 0
+                    onClicked: dlg.unlock()
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: "비밀번호는 저장하지 않습니다 (이 창에서만 씁니다)"
+                    color: Theme.textDim; font.pixelSize: 11
+                    elide: Text.ElideRight
+                }
+            }
         }
 
         // 미리보기

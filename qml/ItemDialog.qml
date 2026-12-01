@@ -102,7 +102,7 @@ Popup {
     function openForAdd() {
         editRow = -1
         nameField.text = ""
-        setCategory(0)            // 현금/자산
+        setCategory(0)            // 현금
         amount = 0
         rate = 0
         startDate = backend.basisDate

@@ -1,8 +1,10 @@
 PySide6>=6.6
+openpyxl>=3.1              # 엑셀 가져오기·내보내기
+msoffcrypto-tool>=5.4      # 암호 걸린 엑셀 열기 (은행 내려받기)
+xlrd>=2.0                  # 옛 엑셀(.xls) 읽기 — 신한은행처럼 .xls 만 주는 곳
 # ---- 아래는 구버전(main_imgui.py) 전용 ----
 glfw>=2.7
 PyOpenGL>=3.1
 imgui-bundle>=1.6
 numpy>=1.26
 pillow>=10.0  # 스크린샷(테스트용)에만 필요
-openpyxl>=3.1

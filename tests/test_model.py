@@ -982,12 +982,23 @@ def test_side_of_tells_capital_from_income_and_cost():
 
 
 def test_old_files_still_open_after_the_deposit_rename():
-    """'주거' 로 저장된 예전 파일이 보증금/매매가로 읽혀야 한다."""
-    assert Category.DEPOSIT.value == "보증금/매매가"
+    """옛 이름으로 저장된 파일이 그대로 열려야 한다.
+
+    **저장 파일에는 분류 '이름' 이 들어간다** (`Item.to_dict` 가
+    `category.value` 를 적는다). 그래서 이름을 고칠 때마다 옛 이름을
+    `CATEGORY_ALIASES` 에 더해야 한다 — 안 그러면 `Category(옛 이름)` 이
+    ValueError 를 내며 그 파일이 **아예 안 열린다.**
+    """
+    assert Category.DEPOSIT.value == "보증금"
     it = Item.from_dict({"name": "전셋집", "category": "주거", "amount": 100_000_000})
     assert it.category == Category.DEPOSIT
-    old = Item.from_dict({"name": "옛 보증금", "category": "보증금", "amount": 1})
+    old = Item.from_dict({"name": "옛 보증금", "category": "보증금/매매가", "amount": 1})
     assert old.category == Category.DEPOSIT
+
+    # 현금도 이름이 짧아졌다
+    assert Category.CASH.value == "현금"
+    cash = Item.from_dict({"name": "옛 현금", "category": "현금/자산", "amount": 1})
+    assert cash.category == Category.CASH
 
 
 def test_numbers_do_not_move_when_categories_are_regrouped():

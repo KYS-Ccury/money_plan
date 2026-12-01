@@ -40,7 +40,9 @@ def test_percent_and_count_are_read_loosely():
 
 
 def test_category_names_are_recognised_in_several_shapes():
-    assert match_category("현금/자산")[0] == Category.CASH
+    assert match_category("현금/자산")[0] == Category.CASH      # 옛 이름(알리아스)
+    assert match_category("현금")[0] == Category.CASH            # 지금 이름
+    assert match_category("보증금/매매가")[0] == Category.DEPOSIT
     assert match_category("월 수입")[0] == Category.INCOME
     assert match_category("보증금")[0] == Category.DEPOSIT      # 예전 이름
     assert match_category("급여")[0] == Category.INCOME         # 낱말로

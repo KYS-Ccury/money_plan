@@ -29,7 +29,7 @@ class Category(str, Enum):
     """
 
     # ── 자본 (가지고 있는 것) ──
-    CASH = "현금/자산"          # 자본
+    CASH = "현금"          # 자본
     BANK = "은행 예금"          # 원금은 자본, 이자는 월 수입
     SAVING = "적금/저축(월)"    # 매달 넣는 돈. 나간 만큼 자본으로 쌓인다
     LOAN = "대출/이자"          # 원금은 자본(대출 기간 동안), 이자는 월 지출(대출 기간 동안)
@@ -40,16 +40,22 @@ class Category(str, Enum):
     RENT = "월세"               # 월 지출 (적용 기간)
     MAINT = "관리비"            # 월 지출 (적용 기간)
     FIXED = "고정 지출"         # 월 지출 (적용 기간) — 보험료·통신비·식비처럼 매달 나가는 돈
-    DEPOSIT = "보증금/매매가"            # 전세·반전세·월세·매매. 보증금/매매가는 일시 지출, 월세는 월 지출
+    DEPOSIT = "보증금"            # 전세·반전세·월세·매매. 보증금/매매가는 일시 지출, 월세는 월 지출
     EXPENSE = "일시 지출"       # 일시 지출 (지출일 지정 가능)
 
 
 # 예전 저장 파일의 분류 이름 → 현재 이름 (불러올 때 자동 변환)
+#
+# **분류 이름을 고치면 여기에 옛 이름을 더해야 한다.** 저장 파일에는 이름이
+# 그대로 들어가므로(`Item.to_dict` 가 `category.value` 를 적는다), 이름만 고치고
+# 지나가면 `Category(옛 이름)` 이 ValueError 를 내며 **그 파일이 아예 안 열린다.**
 CATEGORY_ALIASES: dict[str, str] = {
     "기타 지출(일시)": Category.EXPENSE.value,
     "기타 수입(월)": Category.INCOME.value,
     "고정 지출(월)": Category.FIXED.value,
     "보증금": Category.DEPOSIT.value,
+    "보증금/매매가": Category.DEPOSIT.value,
+    "현금/자산": Category.CASH.value,
     "주거": Category.DEPOSIT.value,
 }
 

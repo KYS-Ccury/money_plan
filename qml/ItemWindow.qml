@@ -81,6 +81,12 @@ Window {
                 text: "같은 계획을 봅니다 — 여기서 고친 것도 본 창에 바로 비칩니다"
                 color: Theme.textDim; font.pixelSize: 11; elide: Text.ElideRight
             }
+            // 미래 보기가 견주는 시점이 이 기간이다 — 그래서 **이 창에서도**
+            // 바꿀 수 있어야 한다. 단추 줄은 접어 머리에 한 줄로 끼운다.
+            PeriodField {
+                compact: true
+                Layout.alignment: Qt.AlignVCenter
+            }
             Button {
                 objectName: "itemWindowAdd"
                 text: "＋ 항목 추가"

@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from PySide6.QtGui import QGuiApplication  # noqa: E402
 
-from capital_calc.backend import Backend  # noqa: E402
+from capital_calc.backend import MAX_MONTHS, Backend  # noqa: E402
 from capital_calc.model import Category, Item, Plan, sample_plan  # noqa: E402
 
 _app = QGuiApplication.instance() or QGuiApplication([])
@@ -17,7 +17,7 @@ _app = QGuiApplication.instance() or QGuiApplication([])
 def test_add_remove_move_and_summary():
     b = Backend(Plan(months=12, target=1_000_000))
     assert b.itemCount == 0
-    b.addItem("현금", 0, 2_000_000, 0, True)          # 0 = 현금/자산
+    b.addItem("현금", 0, 2_000_000, 0, True)          # 0 = 현금
     b.addItem("월세", 6, 100_000, 0, True)            # 6 = 월세
     assert b.itemCount == 2
     assert b.capital == 2_000_000
@@ -189,7 +189,7 @@ def test_monthly_repay_via_backend():
 def test_grouped_items_proxy():
     b = Backend(Plan(months=12, target=0, start_date="2026-01-01"))
     b.addItem("월세A", 6, 100, 0, True)        # 6 = 월세
-    b.addItem("현금", 0, 500, 0, True)         # 0 = 현금/자산
+    b.addItem("현금", 0, 500, 0, True)         # 0 = 현금
     b.addItem("월세B", 6, 200, 0, True)
     g = b.groupedItems
     names = [g.data(g.index(r, 0), b.items.NameRole) for r in range(g.rowCount())]
@@ -1110,6 +1110,32 @@ def test_summary_cache_is_cleared_on_change():
     assert b.net != other
 
 
+def test_months_are_capped():
+    """기간 상한은 **화면이 아니라 backend 가** 지킨다.
+
+    상한을 기간 칸(IntValidator·＋ 단추)에만 두었더니 종료일 칸으로 들어오는
+    길이 그냥 통과했다 — 종료일에 2099년을 치면 876개월이 들어갔고, 기간 칸은
+    제 validator 가 안 받는 수를 띄우고 있었다.
+    """
+    b = Backend(Plan(months=12, target=0, start_date="2026-01-01"))
+    assert b.maxMonths == MAX_MONTHS == 600
+
+    b.months = 99_999
+    assert b.months == MAX_MONTHS
+    b.months = -5
+    assert b.months == 0
+
+    # 종료일로 들어오는 길도 같은 문을 지난다
+    b.months = 12
+    b.endDate = "2099-01-01"
+    assert b.months == MAX_MONTHS
+    # 친 날짜를 기억해 두더라도 되읽는 값은 상한까지다
+    assert b.endDate == "2076-01-01"
+
+    # 손으로 고친 json·예시처럼 들고 오는 계획도 잘라서 받는다
+    assert Backend(Plan(months=5_000, target=0, start_date="2026-01-01")).months == MAX_MONTHS
+
+
 def test_end_date_sets_months():
     """기간을 개월 수 대신 끝 날짜로도 정할 수 있다."""
     b = Backend(Plan(months=12, target=0, start_date="2026-10-28"))
@@ -1715,6 +1741,102 @@ def test_import_of_a_broken_file_says_why(tmp_path):
     info = b.previewImportFile(str(tmp_path / "없는파일.csv"))
     assert info["ok"] is False and info["problems"]
     assert b.applyImport(True, "") == 0
+
+
+def test_import_lands_on_a_period_that_shows_what_it_added():
+    """가져온 내역이 **바로 보이는** 기간으로 가야 한다.
+
+    토스뱅크 내역은 11월 98건 + 12월 1건이었다. 전에는 '가장 최근 달' 로 가서
+    99건을 넣고도 목록에 **1건**만 섰고, 보고 있던 기간이 이미 있으면 그마저
+    안 바꿔 넣은 것이 그 기간 밖이면 한 줄도 안 보였다.
+    """
+    two_months = ("날짜,내용,출금액,입금액\n"
+                  "2026-11-02,월세,600000,\n"
+                  "2026-12-01,통장 이자,,8\n")
+    b = Backend(Plan(months=12))
+    assert b.previewImportText(two_months)["count"] == 2
+    assert b.applyImport(True, "") == 2
+    assert b.ledgerPeriod == "2026"                  # 여러 달이면 그 해 전체
+    assert b.ledgerItems.rowCount() == b.ledgerSummary["count"] == 2
+
+    # 한 달에 몰려 있으면 그 달로 간다
+    b2 = Backend(Plan(months=12))
+    b2.previewImportText("날짜,내용,출금액\n2026-11-02,월세,600000\n2026-11-03,식비,9000\n")
+    assert b2.applyImport(True, "") == 2
+    assert b2.ledgerPeriod == "2026-11"
+    assert b2.ledgerItems.rowCount() == 2
+
+    # 보고 있던 기간 밖으로 들어와도 따라간다
+    b2.previewImportText("날짜,내용,출금액\n2027-03-02,월세,600000\n")
+    assert b2.applyImport(True, "") == 1
+    assert b2.ledgerPeriod == "2027-03" and b2.ledgerItems.rowCount() == 1
+
+
+def test_the_list_and_the_title_look_at_the_same_period():
+    """제목은 `(99건)` 인데 목록은 `기록이 없습니다` 가 되던 것.
+
+    제목은 `ledgerSummary`(기간으로 센 것), 목록은 `LedgerModel` 이 제 기간으로
+    추린 줄이다. 하루를 고른 뒤 **같은 해/달을 다시 고르면** 전에는 하루 선택만
+    풀리고 `_apply_period()` 가 안 불려 모델이 그 하루에 머물렀다. 그 하루에
+    내역이 없으면 목록이 통째로 비어 보였다.
+    """
+    b = Backend(Plan(months=12))
+    b.addEntry("2026-11-02", "월세", 600_000, "월세")
+    b.addEntry("2026-11-25", "급여", 2_400_000, "회사")
+    b.ledgerMonth = 0                                   # 그 해 전체
+    assert b.ledgerPeriod == "2026"
+    assert b.ledgerItems.rowCount() == b.ledgerSummary["count"] == 2
+
+    # 내역이 없는 하루를 고른다 → 목록이 비는 것이 **맞다**
+    b.showLedgerDay("2026-11-15")
+    assert b.ledgerPeriod == "2026-11-15" and b.ledgerItems.rowCount() == 0
+
+    # 같은 해를 다시 고른다 → 하루가 풀리면 목록도 따라와야 한다
+    b.ledgerYear = "2026"
+    assert b.ledgerDay == "" and b.ledgerPeriod == "2026-11"
+    assert b.ledgerItems.rowCount() == b.ledgerSummary["count"] == 2
+
+    # 같은 달을 다시 고를 때도 마찬가지
+    b.showLedgerDay("2026-11-15")
+    assert b.ledgerItems.rowCount() == 0
+    b.ledgerMonth = 11
+    assert b.ledgerDay == "" and b.ledgerItems.rowCount() == 2
+
+    # 내역이 바뀌면 기간도 다시 맞춘다 (어긋나 있었더라도 제자리로)
+    b.showLedgerDay("2026-11-15")
+    b.addEntry("2026-11-20", "식비", 9_000, "점심")
+    assert b.ledgerItems.rowCount() == b.ledgerSummary["count"]
+
+
+def test_locked_file_asks_for_a_password(tmp_path):
+    """암호 걸린 파일은 '깨진 파일' 과 달리 **비밀번호를 물어야** 한다.
+
+    화면은 `needsPassword` 를 보고 칸을 띄운다. 그 깃발이 안 서면 사람은
+    `읽지 못했습니다` 만 보고 끝난다 (토스뱅크 거래내역이 그랬다).
+    """
+    ole = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+    enc = tmp_path / "거래내역.xlsx"
+    enc.write_bytes(ole + b"\x00" * 64 + "EncryptedPackage".encode("utf-16-le") + b"\x00" * 64)
+
+    b = _import_backend()
+    info = b.previewImportFile(str(enc))
+    assert info["ok"] is False
+    assert info["needsPassword"] is True and info["wrongPassword"] is False
+    assert "비밀번호" in info["problems"][0]
+
+    # 비밀번호를 넣으면 그 파일을 다시 읽는다 (경로를 백엔드가 기억하고 있다).
+    # msoffcrypto 가 깔려 있으면 '비밀번호가 맞지 않습니다', 아직 없으면
+    # 'msoffcrypto-tool 이 있어야 합니다' 가 온다 — 둘 다 ok 는 False 다.
+    info = b.retryImportWithPassword("틀린비번")
+    assert info["ok"] is False and info["problems"]
+
+    # 깨진 파일은 비밀번호를 묻지 않는다
+    info = b.previewImportFile(str(tmp_path / "없는파일.csv"))
+    assert info.get("needsPassword") is False
+
+    # 창을 닫으면 기억해 둔 경로도 지운다
+    b.cancelImport()
+    assert b.retryImportWithPassword("아무거나") == {}
 
 
 def test_repeating_once_item_through_the_backend():
@@ -2360,8 +2482,8 @@ def test_category_choices_are_two_levels():
 
     # 주거 묶음은 보증금 → 월세 → 관리비 순으로 나란히
     housing = [r["label"] for r in rows if r["group"] == "주거"]
-    assert housing == ["보증금/매매가", "월세", "관리비"]
-    assert rows[[r["label"] for r in rows].index("보증금/매매가")]["index"] == \
+    assert housing == ["보증금", "월세", "관리비"]
+    assert rows[[r["label"] for r in rows].index("보증금")]["index"] == \
         CATEGORY_LIST.index(Category.DEPOSIT)
 
 
@@ -2536,11 +2658,11 @@ def test_a_deposit_can_be_marked_as_an_asset_through_the_backend():
     """
     b = Backend(Plan(months=36, start_date="2026-01-01"))
     b.addItem("현금", 0, 200_000_000, 0, True)
-    # 9 = 보증금/매매가. 마지막 인자가 '자산으로 보기'
+    # 9 = 보증금. 마지막 인자가 '자산으로 보기'
     b.addItem("전세 보증금", 9, 150_000_000, 0, True, "2026-04-01", "2028-04-01", "[]",
               0.0, "", "jeonse", 0.0, 0.0, 0.0, False, 0, "", False, False, 0, True)
     dep = b._plan.items[1]
-    assert dep.category.value == "보증금/매매가" and dep.as_asset is True
+    assert dep.category.value == "보증금" and dep.as_asset is True
     assert b._plan.net_at(4) == 200_000_000          # 맡겨도 순 자본은 그대로
     assert b.categoryInfo(9)["canBeAsset"] is True
     assert b.categoryInfo(0)["canBeAsset"] is False
