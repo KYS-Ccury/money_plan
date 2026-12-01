@@ -34,6 +34,7 @@ python main.py
 | `capital_calc/import_ledger.py` | 가져오기: CSV·엑셀·메모장 글을 읽어 내역으로 (Qt 모름) |
 | `capital_calc/bank_formats.json` | 은행별 **칸 지도**. 새 은행은 여기에 한 칸만 더하면 됩니다 (코드 안 고침) |
 | `capital_calc/bank_formats.py` | 위 파일을 읽어 머리글과 짝지어 주는 모듈 (Qt 모름) |
+| `capital_calc/single_instance.py` | 앱이 두 번 뜨지 않게 막고, 떠 있는 창을 앞으로 올립니다 |
 | `capital_calc/ledger.py` | 가계부 모델: `Entry`, `Fixed`, `Ledger` (월별·연도별 집계, 분류별 예산, 고정 지출·수입) |
 | `capital_calc/backend.py` | QML 브리지: `Backend`(QObject), `ItemListModel`, `LedgerModel` |
 | `capital_calc/app.py` | (구버전) GLFW + OpenGL + ImGui 창 |

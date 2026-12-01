@@ -2634,6 +2634,53 @@ def test_importing_the_same_list_twice_does_not_pile_up():
     assert b.itemCount == 4
 
 
+def test_a_second_instance_is_turned_away():
+    """두 번째로 띄우려 하면 자리를 못 잡는다 (첫째가 닫히면 다시 잡힌다).
+
+    통로 이름을 따로 줘서, 이 테스트가 **진짜로 떠 있는 앱을 건드리지 않게** 한다.
+    """
+    from capital_calc import single_instance
+
+    name = f"capital-calc-test-{os.getpid()}"
+    first = single_instance.claim(name=name)
+    assert first is not None and first.isListening()
+
+    assert single_instance.claim(name=name) is None       # 둘째는 쫒겨난다
+
+    first.close()
+    third = single_instance.claim(name=name)              # 자리가 비면 다시 잡힌다
+    assert third is not None and third.isListening()
+    third.close()
+
+
+def test_the_guard_steps_aside_for_tests_and_screenshots():
+    """스크린샷·offscreen·CAPITAL_ALLOW_MULTI 에서는 막지 않는다.
+
+    테스트가 창을 여러 개 띄워 가며 찍으므로, 막으면 테스트가 서로를 죽인다.
+    """
+    import main as app_main
+
+    class A:
+        screenshot = None
+
+    was = os.environ.get("QT_QPA_PLATFORM")
+    try:
+        os.environ["QT_QPA_PLATFORM"] = "windows"          # 창을 띄우는 척
+        assert app_main._single_instance_wanted(A()) is True
+
+        A.screenshot = "shot.png"
+        assert app_main._single_instance_wanted(A()) is False
+        A.screenshot = None
+
+        os.environ["QT_QPA_PLATFORM"] = "offscreen"
+        assert app_main._single_instance_wanted(A()) is False
+    finally:
+        if was is None:
+            os.environ.pop("QT_QPA_PLATFORM", None)
+        else:
+            os.environ["QT_QPA_PLATFORM"] = was
+
+
 def test_version_and_changelog_agree():
     """판 번호와 CHANGELOG 맨 위 칸이 같은지. 올리는 걸 잊으면 여기서 걸린다."""
     import re

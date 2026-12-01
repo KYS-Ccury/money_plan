@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -16,9 +17,24 @@ from PySide6.QtGui import QGuiApplication, QFont
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 
+from capital_calc import single_instance
 from capital_calc.backend import Backend
 
 QML_DIR = Path(__file__).resolve().parent / "qml"
+
+
+def _single_instance_wanted(args) -> bool:
+    """두 번 뜨는 것을 막아야 하는 실행인가.
+
+    테스트는 창을 여러 개 띄워 가며 스크린샷을 찍으므로 막으면 안 된다
+    (`--screenshot`, `QT_QPA_PLATFORM=offscreen`). 일부러 두 개를 띄워 보고
+    싶을 때를 위해 `CAPITAL_ALLOW_MULTI=1` 도 둔다.
+    """
+    if args.screenshot or os.environ.get("CAPITAL_ALLOW_MULTI"):
+        return False
+    if os.environ.get("QT_QPA_PLATFORM", "").startswith("offscreen"):
+        return False
+    return True
 
 
 def main() -> int:
@@ -40,6 +56,15 @@ def main() -> int:
     app = QGuiApplication(sys.argv)
     app.setApplicationName("자본금 계산기")
     app.setFont(QFont("Malgun Gothic", 10))
+
+    # **데이터를 읽기 전에** 자리를 잡는다. 창이 둘이면 한 파일(capital_data.json)을
+    # 두 쪽에서 저장해 나중 것이 먼저 것을 통째로 덮는다.
+    guard = None
+    if _single_instance_wanted(args):
+        guard = single_instance.claim(app)
+        if guard is None:
+            print("자본금 계산기는 이미 떠 있습니다 — 그 창을 앞으로 올렸습니다.")
+            return 0
 
     backend = Backend()
     if args.demo_sample:
@@ -63,6 +88,9 @@ def main() -> int:
     if not engine.rootObjects():
         print("QML 로드 실패", file=sys.stderr)
         return 1
+
+    if guard is not None:                 # 두 번째로 띄우려 하면 이 창을 앞으로
+        single_instance.listen_for_raise(guard, engine.rootObjects()[0])
 
     if args.no_group:
         backend.groupByCategory = False

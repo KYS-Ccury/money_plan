@@ -15,6 +15,51 @@ apart.
 
 ---
 
+## 0.24.0 — 2026-12-01
+
+### Added
+
+- **The app refuses to start twice, and brings the running window forward
+  instead** (`capital_calc/single_instance.py`, wired up in `main.py` before the
+  data file is read). Two windows share one `capital_data.json` and both
+  autosave, so whichever saved last wiped the other's work outright — and the
+  undo stack is per-window, so there was nothing to undo with. Startup now
+  claims a named `QLocalServer`; a second launch that can reach that channel
+  says "come to the front", prints one line and exits 0. On Windows the channel
+  dies with the process, so a crash leaves nothing stale behind; on Linux/macOS
+  `removeServer()` clears the leftover socket first. If the channel cannot be
+  claimed at all the app starts anyway — the point is to prevent two windows,
+  not to keep the app from running. `--screenshot`, `QT_QPA_PLATFORM=offscreen`
+  and `CAPITAL_ALLOW_MULTI=1` skip the guard, because the tests drive several
+  windows at once. Anything arriving on the channel is read and discarded: it
+  can only raise the window, never ask the app to do something. Raising
+  touches nothing inside the window — the screen you were on, the period you
+  picked, unsaved changes and the undo stack all stay as they were. A minimized
+  window is restored by clearing only the `WindowMinimized` flag
+  (`_unminimize()`), not with `showNormal()`, which would drop a maximized
+  window back to its normal size.
+
+### 더한 것
+
+- **앱이 두 번 뜨지 않습니다 — 대신 떠 있는 창이 앞으로 옵니다**
+  (`capital_calc/single_instance.py`, `main.py` 에서 **데이터를 읽기 전에**
+  겁니다). 창이 둘이면 한 `capital_data.json` 을 둘이 들고 자동 저장까지 해서,
+  **나중에 저장한 쪽이 먼저 쪽의 일을 통째로 덮었습니다.** 되돌리기 더미는 창마다
+  따로라 되돌릴 수도 없었습니다. 이제 뜰 때 이름 붙은 `QLocalServer` 로 자리를
+  잡고, 두 번째로 뜬 쪽은 그 통로에 말이 닿으면 '앞으로 와 달라' 고만 전하고 한
+  줄 적은 뒤 0 으로 끝납니다. 윈도우에서는 이 통로가 프로세스와 함께 사라져서 앱이
+  죽어도 찌꺼기가 남지 않고, 리눅스·맥은 `removeServer()` 로 먼저 치웁니다.
+  자리를 아예 못 잡으면 **그냥 띄웁니다** — 막는 것이 목적이지 못 뜨게 하는 것이
+  목적이 아닙니다. `--screenshot`·`QT_QPA_PLATFORM=offscreen`·`CAPITAL_ALLOW_MULTI=1`
+  일 때는 막지 않습니다 (테스트가 창을 여러 개 띄웁니다). 통로로 들어온 글은 읽어서
+  버립니다 — 창을 앞으로 올리는 것 말고는 아무것도 시킬 수 없습니다.
+  앞으로 올릴 때 **창 안의 것은 하나도 건드리지 않습니다** — 보던 화면도, 고르던
+  기간도, 저장 안 된 변경도, 되돌리기 더미도 그대로입니다. 내려놓은(최소화) 창은
+  `showNormal()` 대신 `_unminimize()` 가 **'최소화' 딱지만 떼어** 되돌립니다.
+  `showNormal()` 을 쓰면 최대화해 둔 창이 보통 크기로 풀려 버립니다.
+
+---
+
 ## 0.23.0 — 2026-12-01
 
 ### Added
