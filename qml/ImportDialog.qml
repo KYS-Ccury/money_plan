@@ -210,8 +210,13 @@ Popup {
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: "비밀번호는 저장하지 않습니다 (이 창에서만 씁니다)"
-                    color: Theme.textDim; font.pixelSize: 11
+                    // '틀렸다' 와 '아직 안 넣었다' 가 같아 보이면 안 된다.
+                    // backend 가 wrongPassword 로 구분해 준다.
+                    text: dlg.info.wrongPassword === true
+                          ? "비밀번호가 맞지 않습니다 — 다시 넣어 주세요"
+                          : "비밀번호는 저장하지 않습니다 (이 창에서만 씁니다)"
+                    color: dlg.info.wrongPassword === true ? Theme.red : Theme.textDim
+                    font.pixelSize: 11
                     elide: Text.ElideRight
                 }
             }

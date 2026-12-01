@@ -720,6 +720,16 @@ class Backend(QObject):
 
     def __init__(self, plan: Plan | Workspace | None = None, parent: QObject | None = None):
         super().__init__(parent)
+        # 이 실행에서 실제로 불러왔거나 저장한 파일에만 자동 저장한다.
+        # (파일이 있다는 것만으로 쓰기 시작하면, 다른 목적으로 Backend 를 만든
+        #  코드가 남의 파일을 덮어쓸 수 있다.)
+        #
+        # **`_load_or_sample()` 보다 먼저 세워야 한다.** 이 줄이 아래쪽에 있었을
+        # 때는, 시작할 때 파일을 제대로 열어 `_load_or_sample()` 이 켜 둔 허락을
+        # 뒤늦게 도는 이 줄이 **도로 꺼 버렸다**. 그래서 평소 시작 경로에서는
+        # 자동 저장이 영영 안 돌았고, 가져온 99건이 '저장 안 됨' 인 채로 떠 있다가
+        # 창을 닫으면 사라졌다.
+        self._autosave_path_ok = False
         if isinstance(plan, Workspace):
             self._ws = plan
         elif plan is not None:
@@ -770,10 +780,7 @@ class Backend(QObject):
         self._dirty = False
         self._saved_at = ""
         self._autosave = True
-        # 이 실행에서 실제로 불러왔거나 저장한 파일에만 자동 저장한다.
-        # (파일이 있다는 것만으로 쓰기 시작하면, 다른 목적으로 Backend 를 만든
-        #  코드가 남의 파일을 덮어쓸 수 있다.)
-        self._autosave_path_ok = False
+        # `_autosave_path_ok` 는 맨 위에서 세운다 (`_load_or_sample()` 보다 먼저).
         self._autosave_timer = QTimer(self)
         self._autosave_timer.setSingleShot(True)
         self._autosave_timer.setInterval(self.AUTOSAVE_MS)
@@ -787,6 +794,16 @@ class Backend(QObject):
             self._items.modelReset,
         ):
             sig.connect(self._emit_summary)
+
+        # 안 쓴 동안 밀린 고정 지출·수입을 적는다. 여태 이것을 하는 곳이
+        # `_reset_ledger()`(불러오기·예시)와 `_fixed_touched()`(고정 항목을 건드릴 때)
+        # 뿐이어서, **평소 시작 경로(파일 자동 불러오기)에서는 영영 안 적혔다** —
+        # 앱을 켜 둔 채 달이 바뀌어도 마찬가지였다. 맨 끝에서 부른다: `_mark_dirty()`
+        # 가 `_dirty`·자동 저장 타이머를 쓰므로 그것들이 다 선 뒤여야 한다.
+        applied = self._apply_fixed()
+        if applied:
+            self._ledger_model.refresh()
+            self._set_status(f"고정 항목으로 내역 {applied}건을 적었습니다.")
 
     def _load_or_sample(self) -> Workspace:
         if DATA_FILE.exists():
@@ -2276,9 +2293,13 @@ class Backend(QObject):
         self._ws = ws
         self._autosave_path_ok = True
         self._replace_plan(ws.plan)
-        self._reset_ledger()
+        applied = self._reset_ledger()
         self._set_data_path(path)
         self._clear_dirty()               # 막 불러왔으니 파일과 같다
+        if applied:
+            # …단, 그 사이 적힌 고정 내역은 **아직 파일에 없다**. 여기서 되살리지
+            # 않으면 화면에는 있는 내역이 '저장됨' 으로 보이고 영영 안 들어간다.
+            self._mark_dirty()
         self._set_status(f"불러옴: {path}")
         self.loaded.emit(str(path))
 
@@ -2640,10 +2661,14 @@ class Backend(QObject):
             self._mark_dirty()           # 저절로 적힌 내역도 저장해야 남는다
         return n
 
-    def _reset_ledger(self) -> None:
-        """가계부가 통째로 바뀐 뒤 (불러오기·예시) 기간을 최신으로 맞춘다."""
+    def _reset_ledger(self) -> int:
+        """가계부가 통째로 바뀐 뒤 (불러오기·예시) 기간을 최신으로 맞춘다.
+
+        밀린 고정 항목을 적은 건수를 돌려준다 — 부른 쪽이 '저장해야 한다' 를
+        되살릴 수 있게 (`loadFrom` 이 바로 뒤에서 `_clear_dirty()` 를 부른다).
+        """
         self._clear_selection()
-        self._apply_fixed()              # 안 쓴 동안 밀린 고정 지출·수입을 먼저 적는다
+        applied = self._apply_fixed()    # 안 쓴 동안 밀린 고정 지출·수입을 먼저 적는다
         self._ledger_model.set_ledger(self._ws.ledger)
         months = self._ws.ledger.months()
         if months:                                   # 가장 최근 달을 보여준다
@@ -2651,6 +2676,7 @@ class Backend(QObject):
         else:
             self._ledger_year, self._ledger_month = "", 0
         self._apply_period()
+        return applied
 
     def _apply_period(self) -> None:
         if self._ledger_category and self._ledger_category not in self._ws.ledger.categories_used(self.ledgerPeriod):
@@ -3484,10 +3510,6 @@ class Backend(QObject):
         self._ledger_touched()
         self._set_status(f"고정 항목 삭제: {label}" + (f" · 내역 {gone}건도 지움" if gone else ""))
         return gone
-
-    @Slot(str, result=int)
-    def fixedEntryCount(self, rid: str) -> int:
-        return len(self._ws.ledger.fixed_entries(rid))
 
     @Slot(int, result=str)
     @undoable("고정 항목 등록")

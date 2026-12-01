@@ -2634,6 +2634,74 @@ def test_importing_the_same_list_twice_does_not_pile_up():
     assert b.itemCount == 4
 
 
+def test_autosave_is_allowed_after_a_normal_start(tmp_path):
+    """시작할 때 파일을 제대로 열었으면 자동 저장이 **켜져 있어야** 한다.
+
+    `_autosave_path_ok = False` 가 `_load_or_sample()` **뒤에** 돌아서, 켜 둔
+    허락을 도로 꺼 버렸다. 그래서 평소 시작 경로에서는 자동 저장이 영영 안 돌고,
+    가져온 내역이 '저장 안 됨' 인 채로 떠 있다가 창을 닫으면 사라졌다.
+    """
+    from capital_calc import backend as bk
+
+    data = tmp_path / "capital_data.json"
+    Backend(Plan(months=12)).saveTo(str(data))          # 열 만한 파일을 하나 만들고
+    assert data.exists()
+
+    was = bk.DATA_FILE
+    try:
+        bk.DATA_FILE = data
+        fresh = Backend()                               # 평소처럼 (인자 없이) 시작
+        assert fresh._autosave_path_ok is True, "자동 저장 허락이 꺼져 있습니다"
+        assert fresh.autosaveOn is True
+    finally:
+        bk.DATA_FILE = was
+
+
+def test_overdue_fixed_entries_are_written_when_the_app_starts(tmp_path):
+    """켤 때 밀린 고정 지출·수입이 적혀야 한다.
+
+    여태 `_reset_ledger()`(불러오기)와 `_fixed_touched()`(고정 항목을 건드릴 때)
+    에서만 적어서, 그냥 켜기만 해서는 영영 안 적혔다.
+    """
+    from capital_calc import backend as bk
+
+    data = tmp_path / "capital_data.json"
+    b = Backend(Plan(months=12))
+    assert b.addFixed("월세", "월세", 600000, 5, "", "2026-01", "", "계좌이체") == ""
+    b.saveTo(str(data))
+    before = len(b._ws.ledger.entries)
+
+    was = bk.DATA_FILE
+    try:
+        bk.DATA_FILE = data
+        fresh = Backend()                               # 그냥 켜기
+        assert len(fresh._ws.ledger.entries) >= before
+        assert fresh._ws.ledger.fixed, "고정 항목이 파일에서 안 읽혔습니다"
+        # 적을 것이 남아 있지 않아야 한다 — 켜면서 다 적었으므로
+        assert fresh.applyFixedNow() == 0
+    finally:
+        bk.DATA_FILE = was
+
+
+def test_fixed_entries_written_while_loading_still_need_saving(tmp_path):
+    """불러오기 때 적힌 고정 내역은 아직 파일에 없으니 '저장해야 함' 이어야 한다.
+
+    `_reset_ledger()` 가 적어 놓고 바로 뒤 `_clear_dirty()` 가 '파일과 같다' 고
+    덮어 버려서, 화면에는 있는 내역이 '저장됨' 으로 보이고 영영 안 들어갔다.
+    """
+    data = tmp_path / "plan.json"
+    maker = Backend(Plan(months=12))
+    assert maker.addFixed("통신", "통신", 50000, 5, "", "2026-01", "", "자동이체") == ""
+    # 고정 항목만 넣고, 그 내역은 적히지 않은 상태로 저장한다
+    maker._ws.ledger.entries.clear()
+    maker.saveTo(str(data))
+
+    b = Backend(Plan(months=12))
+    b.loadFrom(str(data))
+    if b._ws.ledger.entries:                 # 밀린 것이 적혔다면
+        assert b.dirty is True, "막 적힌 고정 내역이 '저장됨' 으로 보입니다"
+
+
 def test_a_second_instance_is_turned_away():
     """두 번째로 띄우려 하면 자리를 못 잡는다 (첫째가 닫히면 다시 잡힌다).
 

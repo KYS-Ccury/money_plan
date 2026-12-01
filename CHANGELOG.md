@@ -15,6 +15,77 @@ apart.
 
 ---
 
+## 0.24.1 — 2026-12-01
+
+### Fixed
+
+- **Autosave never ran after a normal start.** `Backend.__init__()` assigned
+  `self._autosave_path_ok = False` *after* calling `_load_or_sample()`, which
+  had already set it to `True` on opening the data file — so the later line put
+  the permission straight back out. `autosaveOn` is `_autosave and
+  _autosave_path_ok and _data_path.exists()`, so it stayed false for the whole
+  run: everything had to be saved by hand, and work left unsaved vanished when
+  the window closed (this is why an import of 99 entries sat there marked
+  "저장 안 됨"). The flag is now set at the top of `__init__`, before the data
+  file is read.
+- **Overdue fixed entries were not written when the app started.**
+  `_apply_fixed()` was only called from `_reset_ledger()` (loading a file or the
+  sample) and `_fixed_touched()` (editing a rule), never from `__init__`, so the
+  ordinary startup path — autoloading the data file — never wrote them, and
+  neither did leaving the app open across a month boundary. `applyFixedNow()`
+  exists to do it by hand but nothing calls it, and its own docstring claimed
+  the app did it on launch. `__init__` now applies them at the end (after
+  `_dirty` and the autosave timer exist) and says so in the status line.
+- **Fixed entries written while loading a file were marked as already saved.**
+  `loadFrom()` ran `_reset_ledger()`, which writes overdue entries and marks the
+  workspace dirty, and then `_clear_dirty()` on the next line — "we just loaded
+  it, so it matches the file". It did not: those entries existed only in memory.
+  `_reset_ledger()` now returns how many it wrote and `loadFrom()` marks dirty
+  again when it wrote any.
+- **A wrong Excel password looked the same as no password at all.** The backend
+  has reported `wrongPassword` since 0.23.0 but no QML read it, so both states
+  showed the same grey hint. `ImportDialog`/`PlanImportDialog` now turn the line
+  red and say "비밀번호가 맞지 않습니다 — 다시 넣어 주세요".
+
+### Removed
+
+- `Backend.fixedEntryCount()` — dead duplicate. The list model already hands the
+  same number to QML as `made`, which is what the delete confirmation reads.
+
+### 고친 것
+
+- **평소 시작 경로에서는 자동 저장이 영영 안 돌았습니다.** `Backend.__init__()`
+  이 `self._autosave_path_ok = False` 를 `_load_or_sample()` **뒤에** 적고
+  있었습니다. 그 함수는 데이터 파일을 제대로 열면 허락을 `True` 로 켜 두는데,
+  뒤늦게 도는 그 줄이 **도로 꺼 버린** 것입니다. `autosaveOn` 은
+  `_autosave and _autosave_path_ok and _data_path.exists()` 라서 그 실행 내내
+  거짓이었습니다 — 무엇을 하든 손으로 저장해야 했고, 저장 안 한 것은 창을 닫으면
+  사라졌습니다 (가져온 99건이 '저장 안 됨' 인 채로 떠 있던 것이 이것 때문입니다).
+  이제 `__init__` 맨 위, **파일을 읽기 전에** 세웁니다.
+- **앱을 켤 때 밀린 고정 지출·수입이 안 적혔습니다.** `_apply_fixed()` 를 부르는
+  곳이 `_reset_ledger()`(파일·예시 불러오기)와 `_fixed_touched()`(고정 항목을
+  건드릴 때)뿐이어서, **평소 시작 경로(파일 자동 불러오기)는 어디도 안 지났습니다.**
+  앱을 켜 둔 채 달이 바뀌어도 마찬가지였습니다. 손으로 할 `applyFixedNow()` 는
+  있는데 **부르는 데가 없고**, 그 설명에는 '보통은 앱을 열 때 저절로 적힌다' 고
+  적혀 있었습니다. 이제 `__init__` 끝에서 적고(`_dirty` 와 자동 저장 타이머가 다
+  선 뒤여야 합니다) 상태 줄로 알려 줍니다.
+- **불러오기 때 적힌 고정 내역이 '저장됨' 으로 덮였습니다.** `loadFrom()` 이
+  `_reset_ledger()` 로 밀린 내역을 적어 '저장해야 함' 이 됐는데, 바로 다음 줄
+  `_clear_dirty()` 가 '막 불러왔으니 파일과 같다' 고 지웠습니다. 같지 않았습니다 —
+  그 내역은 메모리에만 있었습니다. 이제 `_reset_ledger()` 가 적은 건수를 돌려주고,
+  `loadFrom()` 이 적힌 것이 있으면 '저장해야 함' 을 되살립니다.
+- **엑셀 비밀번호가 틀렸을 때와 아직 안 넣었을 때가 같아 보였습니다.** backend 는
+  0.23.0 부터 `wrongPassword` 를 알려 주고 있었는데 **QML 이 그걸 안 읽어서**,
+  둘 다 같은 회색 안내가 떴습니다. 이제 `ImportDialog`·`PlanImportDialog` 가 그
+  줄을 빨갛게 바꾸고 '비밀번호가 맞지 않습니다 — 다시 넣어 주세요' 라고 적습니다.
+
+### 뺀 것
+
+- `Backend.fixedEntryCount()` — 죽은 중복. 같은 수를 목록 모델이 이미 `made` 로
+  QML 에 주고 있고, 삭제 확인 팝업도 그것을 읽습니다.
+
+---
+
 ## 0.24.0 — 2026-12-01
 
 ### Added
