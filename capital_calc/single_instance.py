@@ -21,7 +21,7 @@ import getpass
 import re
 
 from PySide6.QtCore import QMetaObject, QObject, Qt
-from PySide6.QtNetwork import QLocalServer, QLocalSocket
+from PySide6.QtNetwork import QAbstractSocket, QLocalServer, QLocalSocket
 
 #: 창을 앞으로 올려 달라는 말. 통로로 흘러 들어오는 것은 **믿을 거리가 아니므로**
 #: 이 한마디 말고는 아무것도 하지 않는다 (파일 열기 같은 것을 시킬 수 없다).
@@ -81,13 +81,17 @@ def bring_to_front(win: QObject) -> None:
     **창 안의 것은 하나도 건드리지 않는다** — 보던 화면도, 고르던 기간도, 저장
     안 된 변경도, 되돌리기 더미도 그대로다. 창을 앞으로 올릴 뿐이다.
     """
-    try:
-        _unminimize(win)
-        win.setProperty("visible", True)
-        _invoke(win, "raise_", "raise")
-        _invoke(win, "requestActivate")
-    except Exception:
-        pass                                  # 앞으로 못 올렸다고 앱이 죽을 일은 아니다
+    # 한 단계가 터져도 **나머지는 해 본다.** 전에는 네 단계가 `try` 하나에
+    # 묶여 있어서, 가장 약한 첫 단계(`_unminimize`)가 터지면 창을 앞으로 올리는
+    # 세 단계가 아예 안 돌았다 — 앞으로 올리려고 만든 함수인데도.
+    for step in (lambda: _unminimize(win),
+                 lambda: win.setProperty("visible", True),
+                 lambda: _invoke(win, "raise_", "raise"),
+                 lambda: _invoke(win, "requestActivate")):
+        try:
+            step()
+        except Exception:
+            pass                              # 앞으로 못 올렸다고 앱이 죽을 일은 아니다
 
 
 def claim(parent: QObject | None = None, name: str = "") -> QLocalServer | None:
@@ -104,19 +108,41 @@ def claim(parent: QObject | None = None, name: str = "") -> QLocalServer | None:
     """
     name = name or channel_name()
 
-    sock = QLocalSocket()
-    sock.connectToServer(name)
-    if sock.waitForConnected(300):
-        sock.write(_RAISE)
-        sock.flush()
-        sock.waitForBytesWritten(300)
-        sock.disconnectFromServer()
+    if _knock(name):                          # 이미 떠 있다 → 그 창을 앞으로
         return None
 
-    QLocalServer.removeServer(name)           # 죽은 흔적 치우기 (리눅스·맥)
+    # **치우기 전에 먼저 잡아 본다.** 전에는 `removeServer()` 를 무조건 불렀는데,
+    # 리눅스·맥에서 그 한 줄이 **살아 있는 쪽의 소켓까지** 지운다. 아이콘을 빠르게
+    # 두 번 누르면 둘 다 연결에 실패한 채 여기서 만나므로, 치우기는 정말 죽은
+    # 흔적일 때만 한다.
     server = QLocalServer(parent)
-    server.listen(name)                       # 실패해도 막기만 포기하고 그냥 띄운다
-    return server
+    if server.listen(name):
+        return server
+
+    if server.serverError() == QAbstractSocket.SocketError.AddressInUseError:
+        # 그 찰나에 다른 쪽이 잡았을 수 있다 → 한 번 더 말을 걸어 보고 물러난다.
+        # 전에는 `listen()` 의 결과를 안 봐서, 못 잡은 쪽이 **죽은 서버를 들고**
+        # '내가 그 하나다' 로 지나가 같은 파일을 함께 열었다 (자동 저장이 도는
+        # 지금은 그대로 덮어쓰기가 된다).
+        if _knock(name):
+            return None
+        QLocalServer.removeServer(name)       # 아무도 안 받는다 = 죽은 흔적
+        server.listen(name)
+
+    return server                             # 그래도 못 잡으면 막기를 포기하고 띄운다
+
+
+def _knock(name: str) -> bool:
+    """떠 있는 쪽에 '앞으로 와 달라' 고 전해 본다. 전했으면 True."""
+    sock = QLocalSocket()
+    sock.connectToServer(name)
+    if not sock.waitForConnected(300):
+        return False
+    sock.write(_RAISE)
+    sock.flush()
+    sock.waitForBytesWritten(300)
+    sock.disconnectFromServer()
+    return True
 
 
 def listen_for_raise(server: QLocalServer, win: QObject) -> None:

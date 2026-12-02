@@ -1772,6 +1772,58 @@ def test_import_lands_on_a_period_that_shows_what_it_added():
     assert b2.ledgerPeriod == "2027-03" and b2.ledgerItems.rowCount() == 1
 
 
+def test_import_spanning_two_years_lands_where_most_of_it_is():
+    """해가 둘로 갈리는 가져오기(12월~1월)는 **많이 들어온 해**로 간다.
+
+    전에는 달만 0 으로 넓히고 해는 `가장 최근 달의 해` 로 두어서, 12월치가 통째로
+    안 보이는데 상태 줄은 '40건을 가져왔습니다' 라고 했다. 연말 내려받기에서 아주
+    흔한 모양이다.
+    """
+    b = Backend(Plan(months=12))
+    rows = ([{"date": f"2026-12-{d:02d}", "amount": 1000.0, "kind": "cost",
+              "name": f"12월{d}", "category": "", "pay": "", "note": ""} for d in range(1, 6)]
+            + [{"date": "2027-01-05", "amount": 2000.0, "kind": "cost",
+                "name": "1월", "category": "", "pay": "", "note": ""}])
+    b._mark_import(rows, [], "시험", "시험")
+    assert b.applyImport(True, "") == 6
+
+    assert b.ledgerPeriod == "2026"                 # 다섯 건이 있는 해로 간다
+    assert b.ledgerItems.rowCount() == b.ledgerSummary["count"] == 5
+    assert "다른 해" in b.status                     # 안 보이는 1건을 말해 준다
+
+    # 한 해 안에서 여러 달이면 그 해 전체, 한 달뿐이면 그 달
+    b2 = Backend(Plan(months=12))
+    b2._mark_import([dict(r) for r in rows[:5]], [], "시험", "시험")
+    b2.applyImport(True, "")
+    assert b2.ledgerPeriod == "2026-12"
+    assert b2.ledgerItems.rowCount() == 5
+
+
+def test_claim_hands_back_only_a_live_server():
+    """`claim()` 이 돌려주는 서버는 **정말 듣고 있어야** 한다.
+
+    전에는 `listen()` 의 결과를 안 봐서, 통로를 못 잡은 쪽이 **죽은 서버**를
+    들고 '내가 그 하나다' 로 지나갔다. 자동 저장이 도는 지금은 그대로 같은
+    파일을 둘이 열어 덮어쓰기가 된다. (아이콘을 빠르게 두 번 누르는 진짜 경쟁은
+    여기서 재현하지 않는다 — 돌려주는 것의 약속만 못 박는다.)
+    """
+    import uuid
+
+    from capital_calc.single_instance import claim
+
+    name = "capital-test-" + uuid.uuid4().hex[:12]
+    first = claim(name=name)
+    assert first is not None and first.isListening()
+
+    second = claim(name=name)                 # 이미 떠 있다 → 말만 걸고 물러난다
+    assert second is None
+
+    first.close()
+    third = claim(name=name)                  # 비면 다시 잡힌다
+    assert third is not None and third.isListening()
+    third.close()
+
+
 def test_the_list_and_the_title_look_at_the_same_period():
     """제목은 `(99건)` 인데 목록은 `기록이 없습니다` 가 되던 것.
 

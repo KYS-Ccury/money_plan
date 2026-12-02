@@ -217,10 +217,18 @@ _SPREADSHEETML = b"urn:schemas-microsoft-com:office:spreadsheet"
 
 
 class _TableReader(HTMLParser):
-    """HTML 의 첫 `<table>` 에서 줄과 칸을 긁어낸다.
+    """HTML 의 표에서 줄과 칸을 긁어낸다. 표가 여럿이면 **줄이 가장 많은 표**를 쓴다.
 
     은행이 '.xls' 라고 주는 파일이 사실은 HTML 표인 일이 흔하다. 엑셀이 열어 주니
     은행도 그렇게 내보낸다. 받아 올 것 없이 파이썬에 딸려 오는 파서로 읽는다.
+
+    **닫는 태그가 없어도 읽는다.** `</td>`·`</tr>` 를 빼먹는 것은 HTML 4 에서
+    합법이고 은행 파일이 흔히 그렇게 나온다. 그래서 칸을 닫는 태그에서만 담지
+    않고, **새 칸·새 줄·표 끝에서 쓰던 것을 먼저 닫아** 담는다.
+
+    **표마다 따로 담는다.** 조회조건·요약 표가 위에 붙어 있는 파일이 많은데,
+    모두 한 목록에 이어 붙이면 진짜 머리글이 `find_header` 가 보는 앞 15줄 밖으로
+    밀려난다. 표 안에 표가 있는 모양(은행이 자리를 잡으려고 흔히 쓴다)도 센다.
 
     `colspan` 은 빈 칸으로 채운다 — 칸을 **번호로** 짝지으므로 한 칸이라도 밀리면
     머리글과 값이 어긋나기 때문이다.
@@ -228,15 +236,63 @@ class _TableReader(HTMLParser):
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
-        self.rows: list[list[str]] = []
+        self.tables: list[list[list[str]]] = []
+        self._open: list[list[list[str]]] = []      # 아직 안 닫힌 표 (안쪽이 마지막)
         self._row: list[str] | None = None
         self._cell: list[str] | None = None
         self._span = 1
 
+    @property
+    def rows(self) -> list[list[str]]:
+        """쓸 표 하나. **칸이 가장 많은** 표, 같으면 줄이 많은 쪽.
+
+        줄 수만으로 고르면 안 된다 — 위에 붙는 조회조건·요약 표가 '이름/값'
+        **두 칸**짜리로 스무 줄을 넘는 일이 흔하다. 거래가 적힌 표는 날짜·내용·
+        금액·잔액으로 **넓다.** 그래서 넓이를 먼저 본다.
+        """
+        if not self.tables:
+            return []
+
+        def score(t: list[list[str]]) -> tuple[int, int]:
+            return max((len(r) for r in t), default=0), len(t)
+
+        return max(self.tables, key=score)
+
+    # ---- 쓰던 것을 닫는다 (닫는 태그가 없어도 여기서 담긴다) ----
+    def _close_cell(self) -> None:
+        if self._cell is None:
+            return
+        text = re.sub(r"\s+", " ", "".join(self._cell)).strip()
+        if self._row is None:
+            self._row = []
+        self._row.append(text)
+        self._row.extend([""] * (self._span - 1))
+        self._cell = None
+        self._span = 1
+
+    def _close_row(self) -> None:
+        self._close_cell()
+        if self._row is None:
+            return
+        if not self._open:                  # <table> 없이 <tr> 만 있는 토막도 받는다
+            self._open.append([])
+        self._open[-1].append(self._row)
+        self._row = None
+
+    def _close_table(self) -> None:
+        self._close_row()
+        if self._open:
+            self.tables.append(self._open.pop())
+
     def handle_starttag(self, tag: str, attrs) -> None:
-        if tag == "tr":
+        if tag == "table":
+            self._close_row()
+            self._open.append([])
+        elif tag == "tr":
+            self._close_row()
             self._row = []
         elif tag in ("td", "th"):
+            self._close_cell()              # 앞 칸이 안 닫혔으면 여기서 닫는다
             self._cell = []
             self._span = 1
             for k, v in attrs:
@@ -249,30 +305,36 @@ class _TableReader(HTMLParser):
             self._cell.append(" ")
 
     def handle_endtag(self, tag: str) -> None:
-        if tag in ("td", "th") and self._cell is not None:
-            text = re.sub(r"\s+", " ", "".join(self._cell)).strip()
-            if self._row is None:
-                self._row = []
-            self._row.append(text)
-            self._row.extend([""] * (self._span - 1))
-            self._cell = None
-        elif tag == "tr" and self._row is not None:
-            self.rows.append(self._row)
-            self._row = None
+        if tag in ("td", "th"):
+            self._close_cell()
+        elif tag == "tr":
+            self._close_row()
+        elif tag == "table":
+            self._close_table()
 
     def handle_data(self, data: str) -> None:
         if self._cell is not None:
             self._cell.append(data)
 
+    def close(self) -> None:
+        super().close()
+        self._close_row()                   # 파일이 중간에 끊겨도 쓰던 것을 담는다
+        while self._open:                   # 안 닫힌 `<table>` 도 그대로 담는다
+            self.tables.append(self._open.pop())
+
 
 def _rows_from_html(text: str) -> list[list[str]]:
-    """HTML 표 → 줄들 (줄이 가장 많은 표를 쓴다)."""
+    """HTML 표 → 줄들. 표가 여럿이면 **가장 넓은** 표를 쓴다 (`_TableReader.rows`).
+
+    넓이로 고르는 까닭은 거기 적어 두었다 — 위에 붙는 조회조건·요약 표는 '이름/값'
+    두 칸짜리로 길고, 거래 표는 날짜·내용·금액·잔액으로 넓다.
+    """
     r = _TableReader()
     try:
         r.feed(text)
         r.close()
     except Exception:
-        return r.rows
+        pass                                # 끊긴 파일이라도 읽은 데까지는 쓴다
     return r.rows
 
 
@@ -579,7 +641,13 @@ def rows_from_table(rows: list[list[str]], default_year: int | None = None,
 
         category = _clean(cell(row, "category"))
         if not kind:
-            kind = _kind_from(cell(row, "kind"), category)
+            # '값' 표를 **가르기 전에** 쓴다. 아래 고리는 이미 cost/income 이 된
+            # 값을 다시 바꾸므로, 거기서 하면 `"*"` 한 줄에 수입이 전부 지출이
+            # 된다 (`수입지출` 자리를 쓰는 양식을 다음에 적을 때 걸린다).
+            kind_text = cell(row, "kind")
+            if fmt is not None:
+                kind_text = fmt.translate("kind", kind_text)
+            kind = _kind_from(kind_text, category)
         got = {
             "date": d,
             "amount": float(amount),
@@ -591,6 +659,8 @@ def rows_from_table(rows: list[list[str]], default_year: int | None = None,
         }
         if fmt is not None:              # '체크카드결제' → '카드' 처럼 말을 바꿔 적는다
             for place in fmt.values:
+                if place == "kind":          # 위에서 이미 썼다 (지금은 cost/income 이다)
+                    continue
                 if place in got and isinstance(got[place], str):
                     got[place] = fmt.translate(place, got[place])
         out.append(got)

@@ -15,8 +15,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .import_ledger import (_clean, _decode, _rows_from_csv, open_sheets, parse_amount,
-                            parse_date_text, read_table, xlsx_source)
+from .import_ledger import (_clean, _decode, _rows_from_csv, file_kind, open_sheets,
+                            parse_amount, parse_date_text, read_table, xlsx_source)
 from .model import (CATEGORY_ALIASES, CATEGORY_INFO, HOUSING_BUY, HOUSING_TYPE_LIST,
                     MONTHLY_SHAPES, REPAY_METHOD_LIST, REPAY_METHODS, Category)
 
@@ -499,7 +499,10 @@ def parse_file(path: str | Path, default_year: int | None = None,
     password 는 암호가 걸린 엑셀일 때만 쓰인다 (평범한 파일에서는 무시된다).
     """
     p = Path(path)
-    if p.suffix.lower() in (".xlsx", ".xlsm"):
+    # 확장자가 아니라 **속을 보고** 가른다 (가계부 쪽이 이미 그렇게 한다).
+    # 이름만 `.xlsx` 인 HTML 표를 엑셀로 열려고 하면 openpyxl 의
+    # 'File is not a zip file' 이 그대로 사람에게 떴다.
+    if file_kind(p) in ("xlsx", "encrypted"):
         last: list[str] = []
         for name, rows in _sheets(p, password):
             got, problems = rows_from_table(rows, default_year)

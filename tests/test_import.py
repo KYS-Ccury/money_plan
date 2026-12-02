@@ -378,6 +378,102 @@ def test_encrypted_excel_says_why(tmp_path):
         parse_file(old)
 
 
+def test_html_table_without_closing_tags(tmp_path):
+    """`</td>`·`</tr>` 를 빼먹은 표도 읽어야 한다.
+
+    생략은 HTML 4 에서 **합법**이고 은행이 '.xls' 라고 주는 파일이 흔히 그렇게
+    생겼다. 전에는 칸을 닫는 태그에서만 담아서 한 줄도 안 읽혔다 — 표가 눈에
+    보이는 파일인데도 '날짜·금액 머리글을 찾지 못했습니다' 로 끝났다.
+    """
+    from capital_calc.import_ledger import _rows_from_html
+
+    html = ("<table>"
+            "<tr><th>거래일자<th>적요<th>출금<th>입금"
+            "<tr><td>2026-11-02<td>월세<td>600,000<td>"
+            "<tr><td>2026-11-25<td>급여<td><td>2,400,000"
+            "</table>")
+    assert _rows_from_html(html) == [
+        ["거래일자", "적요", "출금", "입금"],
+        ["2026-11-02", "월세", "600,000", ""],
+        ["2026-11-25", "급여", "", "2,400,000"],
+    ]
+
+    p = tmp_path / "거래내역.xls"            # 이름은 .xls 지만 속은 HTML
+    p.write_text("<html><body>" + html + "</body></html>", encoding="utf-8")
+    rows, _problems, how = parse_file(p)
+    assert [r["amount"] for r in rows] == [600_000, 2_400_000]
+    assert [r["kind"] for r in rows] == ["cost", "income"]
+    assert "HTML" in how or "웹 표" in how
+
+
+def test_html_picks_the_table_the_transactions_are_in(tmp_path):
+    """표가 여럿이면 **거래가 적힌 표**를 쓴다 — 가장 넓은 쪽이다.
+
+    전에는 페이지의 모든 표를 한 목록에 이어 붙여서, 위에 붙은 조회조건·요약
+    표가 길면 진짜 머리글이 `find_header` 가 보는 앞 15줄 밖으로 밀려났다.
+    그러면 한 줄도 안 읽히는데 '못 읽은 줄' 도 0건이라 까닭조차 안 나왔다.
+
+    줄 수로 고르면 안 된다 — 아래 조회조건 표가 **스무 줄**이고 거래 표는 세
+    줄이다. 그래서 칸이 많은(넓은) 쪽을 고른다.
+    """
+    from capital_calc.import_ledger import _rows_from_html
+
+    head = "".join(f"<tr><td>조회조건{i}<td>값{i}</tr>" for i in range(20))
+    html = (f"<html><table>{head}</table>"
+            "<table>"
+            "<tr><th>거래일시<th>적요<th>출금액<th>입금액</tr>"
+            "<tr><td>2026-11-02<td>월세<td>600,000<td></tr>"
+            "<tr><td>2026-11-25<td>급여<td><td>2,400,000</tr>"
+            "</table></html>")
+    assert _rows_from_html(html)[0] == ["거래일시", "적요", "출금액", "입금액"]
+
+    p = tmp_path / "거래내역.xls"
+    p.write_text(html, encoding="utf-8")
+    rows, _problems, _how = parse_file(p)
+    assert len(rows) == 2 and rows[0]["name"] == "월세"
+
+
+def test_a_value_table_can_decide_income_or_cost(tmp_path, monkeypatch):
+    """'값' 표는 수입/지출을 **가르기 전에** 쓰여야 한다.
+
+    전에는 가른 **뒤에** 적용해서, `수입지출` 자리에 값 표를 둔 양식은 아무
+    효과가 없었고 `"*"` 한 줄이 이미 정해진 cost/income 을 덮어썼다.
+    """
+    fmt = tmp_path / "formats.json"
+    fmt.write_text("""{"formats": [{
+        "이름": "값 표 시험",
+        "필수": ["거래일시", "적요"],
+        "칸": {"거래일시": "날짜", "적요": "내용", "금액": "금액", "입출": "수입지출"},
+        "값": {"수입지출": {"들어옴": "수입", "*": "지출"}}
+    }]}""", encoding="utf-8")
+    monkeypatch.setenv("CAPITAL_BANK_FORMATS", str(fmt))
+
+    rows, _problems, how = parse_text(
+        "거래일시,적요,금액,입출\n"
+        "2026-11-02,월세,600000,나감\n"
+        "2026-11-25,급여,2400000,들어옴\n")
+    assert "값 표 시험" in how
+    assert [r["kind"] for r in rows] == ["cost", "income"]
+
+
+def test_plan_import_looks_inside_not_at_the_name(tmp_path):
+    """계획 가져오기도 **속을 보고** 가른다 (가계부 쪽은 이미 그랬다).
+
+    이름만 `.xlsx` 인 HTML 표를 엑셀로 열려고 해서 openpyxl 의
+    'File is not a zip file' 이 그대로 사람에게 떴다.
+    """
+    from capital_calc.import_plan import parse_file as parse_plan_file
+
+    p = tmp_path / "항목.xlsx"               # 이름만 엑셀, 속은 HTML
+    p.write_text("<html><table>"
+                 "<tr><th>이름<th>분류<th>금액"
+                 "<tr><td>현금<td>현금<td>2,000,000"
+                 "</table></html>", encoding="utf-8")
+    rows, _problems, how = parse_plan_file(p)
+    assert len(rows) == 1 and rows[0]["amount"] == 2_000_000
+    assert "머리글" in how
+
+
 def test_excel_with_a_broken_dimension_is_still_read(tmp_path):
     """엑셀이 **아닌** 프로그램이 만든 파일은 적어 둔 범위가 거짓일 수 있다.
 

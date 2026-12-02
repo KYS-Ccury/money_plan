@@ -15,6 +15,112 @@ apart.
 
 ---
 
+## 0.24.2 — 2026-12-02
+
+0.22.0 이후 세 판을 코드 리뷰해 나온 일곱 건. 전부 고치는 쪽이고 기능은 안 늘었다.
+
+### Fixed
+
+- **An HTML table with no closing tags read as nothing.** Banks hand out `.xls`
+  files that are really HTML, and omitting `</td>` / `</tr>` is legal HTML 4 —
+  Korean banks do it often. `_TableReader` only stored a cell in
+  `handle_endtag`, so the next `<td>` overwrote `self._cell` and the text
+  vanished; `read_table` then fell back to reading the HTML bytes as CSV and
+  ended at "날짜·금액 머리글을 찾지 못했습니다" on a file whose table is plainly
+  visible. Cells and rows are now flushed when the next cell, row or table
+  starts, and at `close()`, so an unclosed file still yields what it had.
+- **A page with several tables hid the real header.** `_TableReader` appended
+  every table into one list of rows while its docstring claimed it used the
+  biggest one; `find_header` only scans `rows[:15]`, so a 20-row 조회조건 table
+  above the data pushed the header out of reach — and the result was 0 rows
+  with `problems == []`, saying nothing about why. Tables are now collected
+  separately (nested ones too) and the reader hands back **the widest** table,
+  breaking ties by row count. Width rather than length, because the preamble
+  table is two columns and long, while the ledger table is four to eight
+  columns wide.
+- **An import spanning two years still showed only part of it.**
+  `Backend.applyImport()` widened the month to 0 but kept
+  `_ledger_year = newest[:4]`, so a December–January download (common at
+  year end) landed on the January year and the December rows were invisible
+  while the status line said "40건을 가져왔습니다". It now counts the new rows
+  per year and goes to the year holding most of them, naming the remainder in
+  the status line ("N건은 다른 해에 있습니다"). Blanking `_ledger_year` for an
+  all-years view was rejected: `ledgerPeriodText` renders "" as "기록 없음" and
+  the year selector has no such entry.
+- **`single_instance.claim()` could hand back a dead server.** It ignored the
+  result of `server.listen(name)`, so when two launches raced (double-clicked
+  icon: both fail to connect, both call `removeServer`, one wins `listen`) the
+  loser walked on as "the one instance" holding a server that listens to
+  nothing — and with autosave working since 0.24.1, that is the overwrite this
+  module exists to prevent. `claim()` now tries `listen()` **before**
+  `removeServer()` (that call deletes the live socket file on Linux/macOS),
+  knocks once more on `AddressInUseError` and backs off if anyone answers, and
+  only clears the path when nobody does.
+- **A `값` table could not decide 수입/지출.** `rows_from_table()` applied
+  `fmt.translate()` *after* `kind` was already `cost`/`income`, so a format
+  mapping the `수입지출` field did nothing — and a `"*"` entry rewrote the
+  decided value, turning every income row into 지출. The `kind` cell is now
+  translated before `_kind_from()`, and the later loop skips that field.
+- **`bring_to_front()` gave up after its first failure.** One `try` wrapped
+  `_unminimize`, `visible`, `raise_` and `requestActivate`; if the weakest
+  step threw, the three that actually raise the window never ran. Each step
+  has its own guard now.
+- **The plan importer still trusted the file extension.**
+  `import_plan.parse_file()` branched on `.xlsx`/`.xlsm` while the ledger side
+  had moved to sniffing content with `file_kind()`. An HTML table named
+  `.xlsx` imported fine as a ledger but showed openpyxl's "File is not a zip
+  file" as a plan. It now uses `file_kind()` too.
+
+### 고친 것
+
+- **닫는 태그가 없는 HTML 표가 한 줄도 안 읽히던 것.** 은행이 `.xls` 라고 주는
+  파일이 사실은 HTML 표인 일이 흔한데, `</td>`·`</tr>` 를 빼먹는 것은 HTML 4
+  에서 **합법**이고 한국 은행이 자주 그렇게 내보냅니다. `_TableReader` 가 칸을
+  `handle_endtag` 에서만 담아서, 다음 `<td>` 가 시작되면 `self._cell` 을 덮어써
+  글자가 사라졌습니다. 그러면 `read_table` 이 HTML 바이트를 CSV 로 다시 읽어 보고
+  결국 '날짜·금액 머리글을 찾지 못했습니다' 로 끝났습니다 — 표가 눈에 보이는
+  파일인데도요. 이제 **새 칸·새 줄·표 끝에서 쓰던 것을 먼저 닫아** 담고,
+  `close()` 에서도 담아 중간에 끊긴 파일도 읽은 데까지 씁니다.
+- **표가 여럿이면 진짜 머리글이 가려지던 것.** 설명에는 '줄이 가장 많은 표를
+  쓴다' 고 적혀 있었지만 실제로는 페이지의 **모든 표를 한 목록에 이어 붙였습니다.**
+  `find_header` 는 `rows[:15]` 만 훑으므로 위에 스무 줄짜리 조회조건 표가 붙어
+  있으면 머리글이 영영 안 보였고, 결과는 `0건 · 못 읽은 줄 0건` — 까닭조차 안
+  나왔습니다. 이제 표마다 따로 담고(표 안의 표도) **칸이 가장 많은** 표를, 같으면
+  줄이 많은 쪽을 씁니다. 줄 수가 아니라 넓이로 고르는 까닭은, 조회조건 표가 두
+  칸짜리로 길고 거래 표는 날짜·내용·금액·잔액으로 **넓기** 때문입니다.
+- **두 해에 걸친 가져오기가 아직 절반만 보이던 것.** `Backend.applyImport()` 가
+  달만 0 으로 넓히고 해는 `newest[:4]` 로 두어서, 12월~1월 내려받기(연말에 아주
+  흔합니다)를 넣으면 1월이 있는 해로 가고 **12월 줄은 안 보였습니다** — 상태
+  줄은 '40건을 가져왔습니다' 라고 하는데요. 이제 넣은 줄을 해마다 세어 **많이
+  들어온 해**로 가고, 남은 건수를 상태 줄에 적어 줍니다('N건은 다른 해에
+  있습니다'). `_ledger_year` 를 비워 '해 전체' 로 두는 길은 버렸습니다 —
+  `ledgerPeriodText` 가 빈 값을 '기록 없음' 으로 읽고, 해 고르는 칸에도 그 자리가
+  없기 때문입니다.
+- **`single_instance.claim()` 이 죽은 서버를 돌려줄 수 있던 것.**
+  `server.listen(name)` 의 결과를 안 봤습니다. 아이콘을 빠르게 두 번 누르면 둘 다
+  연결에 실패하고, 둘 다 `removeServer` 를 부르고, 한쪽만 `listen` 에 성공합니다.
+  진 쪽은 **아무도 안 듣는 서버**를 들고 '내가 그 하나다' 로 지나가 같은 파일을
+  열었습니다 — 0.24.1 로 자동 저장이 진짜 돌기 시작했으니, 이 모듈이 막으려던
+  덮어쓰기가 그대로 일어납니다. 이제 `removeServer()` **전에** `listen()` 을 먼저
+  해 보고(그 한 줄이 리눅스·맥에서는 살아 있는 쪽의 소켓까지 지웁니다),
+  `AddressInUseError` 면 한 번 더 말을 걸어 보고 누가 받으면 물러나며, 아무도 안
+  받을 때만 흔적을 치웁니다.
+- **`값` 표가 수입/지출을 가르지 못하던 것.** `rows_from_table()` 이
+  `fmt.translate()` 를 `kind` 가 이미 `cost`/`income` 으로 정해진 **뒤에**
+  적용했습니다. 그래서 `수입지출` 자리에 값 표를 둔 양식은 아무 효과가 없었고,
+  `"*"` 한 줄이 정해진 값을 덮어써 **수입이 전부 지출**이 되었습니다. 이제 `kind`
+  칸을 `_kind_from()` 전에 바꾸고, 뒤의 고리는 그 자리를 건너뜁니다.
+- **`bring_to_front()` 가 첫 실패에서 포기하던 것.** `_unminimize`·`visible`·
+  `raise_`·`requestActivate` 네 단계가 `try` 하나에 묶여 있어, 가장 약한 첫
+  단계가 터지면 **창을 앞으로 올리는 세 단계가 아예 안 돌았습니다.** 단계마다
+  따로 감쌌습니다.
+- **계획 가져오기가 아직 확장자를 믿던 것.** 가계부 쪽은 `file_kind()` 로 속을
+  보고 가르는데 `import_plan.parse_file()` 은 `.xlsx`/`.xlsm` 확장자로 갈랐습니다.
+  이름만 `.xlsx` 인 HTML 표가 가계부로는 읽히고 계획으로는 openpyxl 의
+  'File is not a zip file' 이 그대로 떴습니다. 여기도 `file_kind()` 를 씁니다.
+
+---
+
 ## 0.24.1 — 2026-12-01
 
 ### Fixed

@@ -3308,7 +3308,7 @@ class Backend(QObject):
         if not self._import:
             return 0
         added = 0
-        months: set[str] = set()          # 실제로 넣은 줄들이 어느 달에 떨어졌나
+        months: dict[str, int] = {}       # 실제로 넣은 줄이 어느 달에 몇 건 떨어졌나
         for r in self._import:
             if skip_dupes and r.get("dupe"):
                 continue
@@ -3319,7 +3319,8 @@ class Backend(QObject):
             self._ws.ledger.add(Entry(r["date"], cat, r["amount"], (r.get("name") or "").strip(),
                                       kind=r["kind"], note=note,
                                       pay=(r.get("pay") or default_pay).strip()))
-            months.add(str(r["date"])[:7])
+            ym = str(r["date"])[:7]
+            months[ym] = months.get(ym, 0) + 1
             added += 1
         if not added:
             self._set_status("넣을 내역이 없습니다 (모두 이미 있는 내역).")
@@ -3332,14 +3333,28 @@ class Backend(QObject):
         # (2) 11월 98건 + 12월 1건을 넣으면 12월로 가서 **1건만** 보였다
         # (토스뱅크 거래내역이 그랬다). 한 달에 몰려 있으면 그 달, 여러 달에
         # 걸쳐 있으면 그 해 전체로 간다.
+        #
+        # 해가 둘로 갈리면(12월~1월. 연말 내려받기에서 아주 흔하다) **많이 들어온
+        # 해**로 간다. '해 전체' 라는 자리는 없다 — `_ledger_year` 를 비우면
+        # 제목이 '기록 없음' 으로 읽히고 해 고르는 칸에도 그 자리가 없다. 대신
+        # 지금 안 보이는 것이 몇 건인지 상태 줄에 적어 준다.
+        rest = 0
         if months:
-            newest = max(months)
-            self._ledger_year = newest[:4]
-            self._ledger_month = 0 if len(months) > 1 else int(newest[5:7])
+            per_year: dict[str, int] = {}
+            for ym, n in months.items():
+                per_year[ym[:4]] = per_year.get(ym[:4], 0) + n
+            year = max(sorted(per_year, reverse=True), key=lambda y: per_year[y])
+            yms = [ym for ym in months if ym[:4] == year]
+            rest = added - per_year[year]
+            self._ledger_year = year
+            self._ledger_month = int(yms[0][5:7]) if len(yms) == 1 else 0
             self._ledger_day = ""
             self._apply_period()
         self._ledger_touched()
-        self._set_status(f"가계부로 {added}건을 가져왔습니다.")
+        msg = f"가계부로 {added}건을 가져왔습니다."
+        if rest:
+            msg += f"  ·  {rest}건은 다른 해에 있습니다 — 해를 바꿔 보세요."
+        self._set_status(msg)
         return added
 
     # ---- 분류별 예산 ----
