@@ -57,8 +57,17 @@ $manifest = $manifest.Replace("{{IDENTITY_NAME}}", (Esc $store.identity_name)).
 [IO.File]::WriteAllText((Join-Path $Stage "AppxManifest.xml"), $manifest, (New-Object Text.UTF8Encoding($false)))
 
 # ── 4. makeappx ──
-$makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" -ErrorAction SilentlyContinue |
-    Sort-Object FullName | Select-Object -Last 1
+# SDK 는 C: 가 아닌 곳에 깔 수 있다 — 설치 위치는 레지스트리 KitsRoot10 에 적혀 있다.
+$kitRoots = @()
+foreach ($key in "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows Kits\Installed Roots",
+                 "HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots") {
+    $r = (Get-ItemProperty $key -ErrorAction SilentlyContinue).KitsRoot10
+    if ($r) { $kitRoots += $r }
+}
+$kitRoots += "${env:ProgramFiles(x86)}\Windows Kits\10\"
+$makeappx = $kitRoots | Select-Object -Unique | ForEach-Object {
+        Get-ChildItem (Join-Path $_ "bin\*\x64\makeappx.exe") -ErrorAction SilentlyContinue
+    } | Sort-Object FullName | Select-Object -Last 1
 if (-not $makeappx) {
     Write-Host ""
     Write-Host "makeappx.exe 가 없습니다 — Windows SDK 에 들어 있습니다. 설치한 뒤 다시 돌려 주세요:" -ForegroundColor Yellow

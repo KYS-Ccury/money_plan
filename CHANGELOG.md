@@ -15,6 +15,52 @@ apart.
 
 ---
 
+## 0.26.1 — 2026-12-08
+
+0.26.0 을 Microsoft Store 인증에 제출했습니다. 그 과정에서 나온 빌드 스크립트 버그
+하나와 스토어 등록 기록입니다.
+
+### Fixed
+
+- **`packaging/build.ps1` could not find `makeappx.exe` when the Windows SDK
+  lives on another drive.** Step 4 only globbed
+  `${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe`; winget
+  had installed the SDK to `D:\Windows Kits\10\`, so the script reported the
+  SDK as missing while `winget install` said it was already there. It now reads
+  `KitsRoot10` from `HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows Kits\Installed Roots`
+  (and the non-WOW64 key), falls back to the Program Files path, and takes the
+  newest `bin\*\x64\makeappx.exe` among them.
+
+### Added
+
+- **`packaging/store_listing.md`** — the Korean/English Store listing text
+  (description, short description, 13 features, 7 keywords) and a record of
+  what was entered in Partner Center for submission 1: free, Korea only,
+  Finance → Budgeting & taxes, IARC 3+, four screenshots, the runFullTrust
+  justification.
+- `image/` (raw screenshots, which show the user's profile path in the window
+  footer) is git-ignored.
+
+### 고친 것
+
+- **Windows SDK 가 다른 드라이브에 깔려 있으면 `packaging/build.ps1` 이
+  `makeappx.exe` 를 못 찾았다.** 4단계가
+  `${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe` 만 뒤졌는데
+  winget 이 SDK 를 `D:\Windows Kits\10\` 에 깔아서, `winget install` 은 이미 있다고
+  하는데 스크립트는 없다고 했다. 이제 레지스트리
+  `HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows Kits\Installed Roots` 의
+  `KitsRoot10`(64비트 키도)을 먼저 읽고, Program Files 경로를 덧붙여, 그중 가장 새
+  `bin\*\x64\makeappx.exe` 를 쓴다.
+
+### 더한 것
+
+- **`packaging/store_listing.md`** — 스토어 등록 글(한·영: 설명, 짧은 설명, 기능
+  13줄, 키워드 7개)과 제출 1 에 Partner Center 에 넣은 값 기록: 무료, 한국만,
+  금융 → 예산 + 소득공제, IARC 3+, 스크린샷 4장, runFullTrust 사용 이유.
+- `image/`(창 아래쪽에 사용자 프로필 경로가 찍힌 원본 스크린샷)는 git 에서 뺐다.
+
+---
+
 ## 0.26.0 — 2026-12-08
 
 Microsoft Store 에 올릴 준비 — 실행 파일·MSIX 빌드, 오픈소스 라이선스 고지,

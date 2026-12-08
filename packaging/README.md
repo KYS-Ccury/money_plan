@@ -49,6 +49,8 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1
   저장소 맨 위의 `PRIVACY.md` 가 그 페이지다. 푸시한 뒤 이 주소를 넣는다:
   `https://github.com/KYS-Ccury/money_plan/blob/main/PRIVACY.md`
   (앱이 인터넷에 붙거나 저장하는 파일이 바뀌면 이 문서도 같이 고친다.)
+- **스토어 목록(설명·기능·검색어·스크린샷 설명)** — `store_listing.md` 에 한·영으로
+  써 두었다. 칸마다 그대로 붙여 넣는다.
 - **스크린샷** — 최소 1장 (1366×768 이상).
 - **연령 등급 설문**, 가격(무료/유료), 판매 지역.
 

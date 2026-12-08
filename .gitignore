@@ -20,3 +20,4 @@ stitch_capability_explorer_ai/
 build/
 dist/
 packaging/store.json
+image/
