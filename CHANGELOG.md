@@ -15,6 +15,114 @@ apart.
 
 ---
 
+## 0.26.0 — 2026-12-08
+
+Microsoft Store 에 올릴 준비 — 실행 파일·MSIX 빌드, 오픈소스 라이선스 고지,
+개인정보 처리방침. 맨 위 줄은 저장/되돌리기를 왼쪽에 모으고 파일 일을 '파일 ▾'
+메뉴 하나로 묶었습니다.
+
+### Added
+
+- **Store packaging under `packaging/`.** `CapitalCalc.spec` builds a PyInstaller
+  onedir app (`console=False`, `qml/` and `capital_calc/bank_formats.json` as
+  data). The QML hook collects every Qt QML module, which dragged in WebEngine,
+  Quick3D, Charts, Pdf, Multimedia and friends (442 MB on the first build); a
+  `DROP` name filter now strips them from `a.binaries` and `a.datas`, and the
+  matching PySide6 Python modules are in `excludes`. `build.ps1` builds the
+  exe, writes the notices, stages `dist\msix`, fills `AppxManifest.xml`
+  (`runFullTrust`, x64, `X.Y.Z.0` from `__version__`, XML-escaped) from the
+  git-ignored `packaging/store.json` (`store.example.json` is the template),
+  and packs `dist\CapitalCalc_<ver>.msix` with the Windows SDK's
+  `makeappx.exe`; `-ExeOnly` stops after the exe. `make_icons.py` draws the
+  tile/logo PNGs and `app.ico` with Pillow.
+
+- **Third-party license notices.** `packaging/make_notices.py` writes
+  `THIRD_PARTY_NOTICES.txt` next to the exe from `importlib.metadata` alone
+  (nothing is imported): the Qt/PySide6 LGPLv3 notice with where to get the
+  sources and how to swap the DLLs, Python's `LICENSE.txt`, the dependency
+  closure of openpyxl / msoffcrypto-tool / xlrd with each package's own license
+  files, and the full LGPL-3.0 / GPL-3.0 texts from `packaging/licenses/`.
+  `Backend.noticesUrl` (constant) points at that file — next to
+  `sys.executable` when frozen, `dist/CapitalCalc/` otherwise — or is `""`
+  when it does not exist; ⋯ → **오픈소스 라이선스** opens it and is disabled
+  when the URL is empty.
+
+- **`PRIVACY.md`, a bilingual privacy policy** for the Store listing: the app
+  makes no network connections and keeps its three files
+  (`capital_data.json`, its `.bak`, `capital_data_window.ini`) on the PC only.
+
+### Changed
+
+- **A built app keeps its data in `%LOCALAPPDATA%\CapitalCalc`.**
+  `DATA_FILE` used to be the folder above `capital_calc/`, which inside an
+  MSIX install is read-only, so every save would have failed. The new
+  `_default_data_file()` returns `LOCALAPPDATA/CapitalCalc/capital_data.json`
+  when `sys.frozen` is set and the repo root otherwise;
+  `CAPITAL_DATA_FILE` still overrides both. The window ini follows
+  `DATA_FILE`, as before.
+
+- **Top bar rearranged.** ↶ / ↷ and the save state now sit together at the
+  left; the save state is the clickable `saveButton` chip itself
+  ("● 저장 안 됨" tinted yellow when dirty, "자동 저장 HH:MM" / "저장 HH:MM"
+  otherwise, the path in its tooltip), replacing the separate `saveState`
+  text that lived in `Main.qml`'s `toolbarFlow`. Save, Save as, Open, plan
+  import and the Excel/PNG/PDF exports moved into one `fileButton` "파일 ▾"
+  menu (menu items show their shortcut text only, so the `Shortcut`s stay
+  unambiguous); ⋯ keeps theme, sample data, license notices and delete-all.
+  The old `bar.width >= 980` gating is gone — the window's `minimumWidth` is
+  1100, so it never hid anything.
+
+- **`headerCard` shows only in plan mode** (`visible: win.mode === "plan"`).
+
+### 더한 것
+
+- **`packaging/` 의 스토어 패키징.** `CapitalCalc.spec` 은 PyInstaller onedir 앱을
+  만든다 (`console=False`, `qml/` 와 `capital_calc/bank_formats.json` 을 데이터로).
+  QML 훅이 Qt QML 모듈을 몽땅 모아 WebEngine·Quick3D·Charts·Pdf·Multimedia 등이
+  딸려 왔다(첫 빌드 442 MB). 이름 필터 `DROP` 으로 `a.binaries`·`a.datas` 에서
+  걷어 내고, 짝이 되는 PySide6 파이썬 모듈은 `excludes` 에 넣었다. `build.ps1` 은
+  exe 를 빌드하고 고지문을 쓰고 `dist\msix` 를 꾸린 뒤, 저장소에 올라가지 않는
+  `packaging/store.json`(틀은 `store.example.json`) 값으로 `AppxManifest.xml` 을
+  채우고(`runFullTrust`, x64, `__version__` 에서 `X.Y.Z.0`, XML 이스케이프)
+  Windows SDK 의 `makeappx.exe` 로 `dist\CapitalCalc_<판>.msix` 를 만든다.
+  `-ExeOnly` 는 exe 까지만. 타일·로고 PNG 와 `app.ico` 는 `make_icons.py` 가
+  Pillow 로 그린다.
+
+- **오픈소스 라이선스 고지.** `packaging/make_notices.py` 가 exe 옆에
+  `THIRD_PARTY_NOTICES.txt` 를 쓴다 — `importlib.metadata` 만 읽고 아무것도
+  import 하지 않는다. Qt/PySide6 LGPLv3 고지(소스 받는 곳, DLL 바꿔 끼우는 법),
+  파이썬 `LICENSE.txt`, openpyxl·msoffcrypto-tool·xlrd 의 의존성 전부와 각자의
+  라이선스 파일, `packaging/licenses/` 의 LGPL-3.0·GPL-3.0 전문.
+  `Backend.noticesUrl`(상수)이 그 파일을 가리킨다 — 빌드한 앱이면
+  `sys.executable` 옆, 아니면 `dist/CapitalCalc/`, 파일이 없으면 `""`.
+  ⋯ → **오픈소스 라이선스** 가 그것을 열고, 빈 값이면 꺼져 있다.
+
+- **`PRIVACY.md` — 스토어 등록용 개인정보 처리방침(한·영).** 앱은 인터넷에 붙지
+  않고 세 파일(`capital_data.json`, 그 `.bak`, `capital_data_window.ini`)을 PC 에만
+  둔다는 내용.
+
+### 달라진 것
+
+- **빌드한 앱은 데이터를 `%LOCALAPPDATA%\CapitalCalc` 에 둔다.** `DATA_FILE` 이
+  `capital_calc/` 위 폴더였는데, MSIX 설치 폴더는 읽기 전용이라 저장이 늘 실패했을
+  것이다. 새 `_default_data_file()` 이 `sys.frozen` 이면
+  `LOCALAPPDATA/CapitalCalc/capital_data.json`, 아니면 저장소 맨 위를 돌려준다.
+  `CAPITAL_DATA_FILE` 은 여전히 둘 다보다 먼저다. 창 상태 ini 는 전처럼
+  `DATA_FILE` 을 따라간다.
+
+- **맨 위 줄 재배치.** ↶ / ↷ 와 저장 상태를 왼쪽에 모았다. 저장 상태는 이제 누를
+  수 있는 `saveButton` 칩 자체다 — 고칠 것이 있으면 노랗게 "● 저장 안 됨", 아니면
+  "자동 저장 HH:MM" / "저장 HH:MM", 툴팁에 경로. `Main.qml` 의 `toolbarFlow` 에
+  따로 있던 `saveState` 글자는 없앴다. 저장·다른 이름으로 저장·불러오기·계획
+  가져오기·엑셀/PNG/PDF 내보내기를 `fileButton` "파일 ▾" 메뉴 하나로 묶었다
+  (메뉴 항목은 단축키를 글자로만 보여 `Shortcut` 과 겹치지 않는다). ⋯ 에는 테마,
+  예시 데이터, 라이선스 고지, 전체 삭제가 남는다. `bar.width >= 980` 조건은
+  지웠다 — 창의 `minimumWidth` 가 1100 이라 숨는 일이 없었다.
+
+- **`headerCard` 는 계획 화면에서만 보인다** (`visible: win.mode === "plan"`).
+
+---
+
 ## 0.25.0 — 2026-12-08
 
 계획 화면을 스티치 시안 '대시보드형' 으로 바꿨습니다 — 맨 위 한 줄, 그래프를 품은

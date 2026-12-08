@@ -583,18 +583,17 @@ def test_save_button_and_exit_dialog_follow_dirty(tmp_path):
     app.processEvents()
 
     btn = win.findChild(QObject, "saveButton")
-    state = win.findChild(QObject, "saveState")
     exit_dlg = win.findChild(QObject, "exitDialog")
-    assert btn is not None and state is not None and exit_dlg is not None
-    # 단추는 이제 아이콘(↓)이다 — '저장 안 됨' 은 점(●)으로 붙는다
+    assert btn is not None and exit_dlg is not None
+    # 본문의 `saveState` 글자는 걷어 냈다 — 위 한 줄의 저장 단추가 그 글자를 보여 준다
+    assert win.findChild(QObject, "saveState") is None
     assert "●" not in btn.property("text")
-    assert "자동 저장" in state.property("text")
+    assert btn.property("text").startswith("자동 저장 ")
     assert exit_dlg.property("visible") is False
 
     backend.addEntry("2026-11-13", "식비", 9_000, "커피", "", "")
     app.processEvents()
-    assert "●" in btn.property("text")
-    assert state.property("text") == "● 저장 안 됨"
+    assert btn.property("text") == "● 저장 안 됨"
 
     # 팝업의 '저장하고 닫기' 가 실제로 저장한다
     QMetaObject.invokeMethod(exit_dlg, "saveAndClose")

@@ -10,6 +10,7 @@ from __future__ import annotations
 import functools
 import json
 import os
+import sys
 from datetime import date, datetime
 from pathlib import Path
 
@@ -49,10 +50,24 @@ def _window_file() -> Path:
     return DATA_FILE.with_name(DATA_FILE.stem + "_window.ini")
 
 
+def _default_data_file() -> Path:
+    """데이터 파일의 기본 자리.
+
+    소스에서 돌릴 때는 지금처럼 저장소 맨 위(`main.py` 옆)다. **빌드한 실행
+    파일**(PyInstaller 가 `sys.frozen` 을 세운다)에서는 그 자리가 프로그램 폴더
+    안쪽(`_internal/`)이 되고, 스토어(MSIX)로 깔면 그 폴더는 읽기 전용이라
+    저장이 늘 실패한다. 그래서 그때는 사용자의 `%LOCALAPPDATA%\\CapitalCalc` 에
+    둔다 (MSIX 는 이 자리를 앱 몫의 폴더로 알아서 옮겨 준다).
+    """
+    if getattr(sys, "frozen", False):
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+        return base / "CapitalCalc" / "capital_data.json"
+    return Path(__file__).resolve().parent.parent / "capital_data.json"
+
+
 # 데이터 파일. CAPITAL_DATA_FILE 로 다른 곳을 가리킬 수 있다 —
 # 테스트·실험이 진짜 데이터 파일을 건드리지 않게 하려는 장치다.
-DATA_FILE = Path(os.environ.get("CAPITAL_DATA_FILE")
-                 or Path(__file__).resolve().parent.parent / "capital_data.json")
+DATA_FILE = Path(os.environ.get("CAPITAL_DATA_FILE") or _default_data_file())
 
 
 # 기간(개월) 상한 — 600개월(50년).
@@ -1278,6 +1293,20 @@ class Backend(QObject):
         if u.isLocalFile():
             return Path(u.toLocalFile())
         return Path(url_or_path)
+
+    @Property(str, constant=True)
+    def noticesUrl(self) -> str:
+        """오픈소스 라이선스 고지 파일의 주소. 없으면 빈 문자열.
+
+        `packaging/build.ps1` 이 빌드한 exe 옆에 `THIRD_PARTY_NOTICES.txt` 를
+        만든다. 소스에서 돌릴 때는 마지막으로 빌드한 `dist/CapitalCalc/` 것을 본다.
+        """
+        if getattr(sys, "frozen", False):
+            base = Path(sys.executable).resolve().parent
+        else:
+            base = Path(__file__).resolve().parent.parent / "dist" / "CapitalCalc"
+        f = base / "THIRD_PARTY_NOTICES.txt"
+        return f.as_uri() if f.exists() else ""
 
     @Property(str, constant=True)
     def version(self) -> str:

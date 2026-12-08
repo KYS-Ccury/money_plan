@@ -607,6 +607,9 @@ ApplicationWindow {
         // ───────────── 상단 바: 제목 + 버튼, 그 아래 슬라이더 입력
         Card {
             objectName: "headerCard"
+            // 안에 든 것(＋ 항목 추가, 기준일·기간·목표)이 모두 계획 화면 것이다.
+            // 저장 상태 글자가 위 한 줄로 간 뒤로는 다른 화면에서 빈 카드만 남았다.
+            visible: win.mode === "plan"
             Layout.fillWidth: true
             Layout.preferredHeight: headerCol.implicitHeight + Theme.pad * 2
             // 창이 낮아지면 이 카드가 눌려서 **맨 아랫줄(목표 자본금)이 잘렸다.**
@@ -623,27 +626,11 @@ ApplicationWindow {
                     objectName: "toolbarFlow"
                     Layout.fillWidth: true
                     spacing: 4
-                    // 되돌리기·다시·저장·다른 이름·불러오기·가져오기는 **위 한 줄**
-                    // (`TopBar.qml`) 로 올라갔다. 내보내기·설정·예시 데이터·전체
-                    // 삭제는 그 줄 오른쪽 `⋯` 메뉴 안에 있다. 시안이 그렇게 그려
-                    // 두었고, 여기 두면 같은 단추가 두 군데 서게 된다.
-                    Text {
-                        objectName: "saveState"
-                        text: backend.dirty ? "● 저장 안 됨"
-                                            : (backend.savedAt !== ""
-                                               ? (backend.autosaveOn ? "자동 저장 " : "저장 ") + backend.savedAt
-                                               : "")
-                        color: backend.dirty ? Theme.yellow : Theme.textDim
-                        font.pixelSize: 11
-                        height: 40                     // 단추들과 줄을 맞춘다
-                        verticalAlignment: Text.AlignVCenter
-                        leftPadding: 6; rightPadding: 10
-                        ToolTip.visible: saveStateHover.hovered
-                        ToolTip.text: backend.autosaveOn
-                                      ? "고치고 몇 초 지나면 저절로 저장합니다 (" + backend.dataPath + ")"
-                                      : "아직 저장한 파일이 없어 자동 저장이 꺼져 있습니다. 한 번 저장하면 켜집니다."
-                        HoverHandler { id: saveStateHover }
-                    }
+                    // 되돌리기·다시·저장 상태는 **위 한 줄**(`TopBar.qml`) 에, 다른
+                    // 이름·불러오기·가져오기·내보내기는 그 줄의 `파일 ▾` 메뉴에,
+                    // 설정·예시 데이터·전체 삭제는 `⋯` 메뉴에 있다. 저장 상태 글자
+                    // (`saveState`)도 여기 있었는데, 위 한 줄의 저장 단추가 같은 글자를
+                    // 보여 주게 되어 걷어 냈다 — 같은 것이 두 군데 서지 않게.
                     Button {
                         text: "＋ 항목 추가"; highlighted: true
                         visible: win.mode === "plan"

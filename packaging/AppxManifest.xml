@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MSIX 매니페스트 틀. `build.ps1` 이 {{...}} 자리를 채워 dist 에 넣는다.
+  {{IDENTITY_NAME}} · {{PUBLISHER}} · {{PUBLISHER_DISPLAY_NAME}} 은 Partner Center
+  의 '제품 ID(Product identity)' 화면 값을 `packaging/store.json` 에 옮겨 적은 것이다.
+  {{VERSION}} 은 capital_calc/__init__.py 의 __version__ + ".0" (스토어는 넷째 자리가 0 이어야 한다).
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap rescap">
+
+  <Identity
+    Name="{{IDENTITY_NAME}}"
+    Publisher="{{PUBLISHER}}"
+    Version="{{VERSION}}"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>{{DISPLAY_NAME}}</DisplayName>
+    <PublisherDisplayName>{{PUBLISHER_DISPLAY_NAME}}</PublisherDisplayName>
+    <Logo>assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="ko-KR" />
+  </Resources>
+
+  <Applications>
+    <Application Id="CapitalCalc"
+                 Executable="CapitalCalc.exe"
+                 EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="{{DISPLAY_NAME}}"
+        Description="{{DESCRIPTION}}"
+        BackgroundColor="transparent"
+        Square150x150Logo="assets\Square150x150Logo.png"
+        Square44x44Logo="assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="assets\Wide310x150Logo.png" />
+      </uap:VisualElements>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <!-- 보통 데스크톱 앱(PySide6)으로 돌기 위해 필요하다. 스토어 제출 때 '왜 필요한가'
+         칸에 "Win32 데스크톱 앱(Python/Qt)을 MSIX 로 묶은 것" 이라고 적는다. -->
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

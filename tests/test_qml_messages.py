@@ -112,7 +112,7 @@ def test_export_buttons_exist():
     win = engine.rootObjects()[0]
     app.processEvents()
 
-    # 내보내기는 맨 위 한 줄의 `⋯` 메뉴 안으로 들어갔다 (`TopBar.qml`).
+    # 내보내기는 맨 위 한 줄의 `파일 ▾` 메뉴 안에 있다 (`TopBar.qml`).
     png = win.findChild(QObject, "pngButton")
     pdf = win.findChild(QObject, "pdfButton")
     card = win.findChild(QObject, "chartCard")
@@ -271,7 +271,7 @@ def test_header_keeps_its_room_and_rearranges_when_the_window_is_small():
         bar = win.findChild(QObject, "toolbarFlow")
         assert card is not None and grid is not None and bar is not None
 
-        # 단추 줄에는 이제 '저장 상태' 와 '＋ 항목 추가' 둘만 남았다 (나머지는
+        # 단추 줄에는 이제 '＋ 항목 추가' 하나만 남았다 (저장 상태까지 모두
         # 위 한 줄 `TopBar` 로 갔다). 줄바꿈할 거리가 없으니 **넘치지만 않는지** 본다.
         win.setProperty("width", 700)
         app.processEvents()

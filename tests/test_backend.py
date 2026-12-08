@@ -2854,6 +2854,22 @@ def test_the_guard_steps_aside_for_tests_and_screenshots():
             os.environ["QT_QPA_PLATFORM"] = was
 
 
+def test_built_app_keeps_its_data_in_local_appdata(monkeypatch, tmp_path):
+    """빌드한 실행 파일은 데이터를 프로그램 폴더가 아니라 %LOCALAPPDATA% 에 둔다.
+
+    스토어(MSIX)로 깔면 프로그램 폴더는 읽기 전용이라, 소스에서처럼 `main.py`
+    옆(= 번들의 `_internal/`)에 두면 저장이 늘 실패한다.
+    """
+    from capital_calc import backend as be
+
+    src = be._default_data_file()
+    assert src.parent == Path(be.__file__).resolve().parent.parent   # 소스: 저장소 맨 위
+
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    assert be._default_data_file() == tmp_path / "CapitalCalc" / "capital_data.json"
+
+
 def test_version_and_changelog_agree():
     """판 번호와 CHANGELOG 맨 위 칸이 같은지. 올리는 걸 잊으면 여기서 걸린다."""
     import re

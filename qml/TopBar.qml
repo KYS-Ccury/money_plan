@@ -6,9 +6,9 @@ import QtQuick.Layouts
 // 시안('Capital Clarity' — 대시보드형)의 맨 위 한 줄. **사이드바를 대신한다.**
 //
 // 시안의 `<header class="... h-16 ...">` 그대로다:
-//   왼쪽  — 로고·이름·판 번호 │ 시나리오 알약 ＋ │ 파일 아이콘 다섯
+//   왼쪽  — 로고·이름·판 번호 │ 시나리오 알약 ＋ │ ↶ ↷ 저장 상태
 //   가운데 — 계획 ⧉ · 가계부 ⧉ · 한눈에  (알약 하나에 담긴 분절 메뉴)
-//   오른쪽 — ⋯ (내보내기·설정)
+//   오른쪽 — 파일 ▾ (저장·불러오기·가져오기·내보내기) · ⋯ (설정·예시·전체 삭제)
 //
 // **⧉ 는 늘 보인다.** 사이드바에서는 마우스를 올려야 떴는데, 그러면 떼어내기가
 // 있다는 것 자체를 모른다. 시안은 탭 알약 안에 붙박이로 세워 두었다.
@@ -189,12 +189,17 @@ Rectangle {
                 }
             }
 
-            Sep { visible: bar.width >= 980 }
+            Sep {}
 
-            // ── 파일 아이콘 다섯 (시안: 되돌리기·저장·다른 이름·불러오기·가져오기) ──
+            // ── 되돌리기 · 다시 · 저장 상태 ──
+            // 자주 쓰는 셋만 늘 세운다. 다른 이름으로 저장·불러오기·가져오기·
+            // 내보내기는 드물게 쓰므로 오른쪽 `파일 ▾` 메뉴에 글자로 들어갔다.
+            // 예전에는 여섯이 같은 크기의 기호(↶ ↷ ↓ ▾ ↑ ⊕)로 서서, 마우스를
+            // 올려 보기 전에는 ↓ 와 ↑ 와 ▾ 가 무엇인지 알 수 없었다.
+            // (예전 `visible: bar.width >= 980` 은 걷어 냈다 — 본 창의 최소 너비가
+            // 1100 이라 한 번도 숨은 적이 없다.)
             RowLayout {
                 spacing: Theme.padXs
-                visible: bar.width >= 980                  // 시안: hidden lg:flex
                 IconBtn {
                     objectName: "undoButton"
                     glyph: "↶"
@@ -211,32 +216,44 @@ Rectangle {
                                          : "다시 실행할 것이 없습니다"
                     onActivated: bar.redoRequested()
                 }
-                IconBtn {
+                // ── 저장 상태 — 글자로 보이고, 누르면 저장한다 ──
+                // 예전에는 ↓ 아이콘 옆의 작은 점(↓●)이 전부였고, 같은 뜻의 글자는
+                // 본문 카드 단추 줄(`saveState`)에 따로 있었다. 둘을 이 하나로 합쳤다.
+                Rectangle {
+                    id: saveChip
                     objectName: "saveButton"
-                    // 저장 안 된 변경이 있으면 점이 붙는다
-                    glyph: backend.dirty ? "↓●" : "↓"
-                    accented: backend.dirty
-                    tip: "현재 파일에 저장 (Ctrl+S)\n" + backend.dataPath
-                    onActivated: bar.saveRequested()
-                }
-                IconBtn {
-                    objectName: "saveAsButton"
-                    glyph: "▾"
-                    tip: "다른 이름으로 저장 (Ctrl+Shift+S)"
-                    onActivated: bar.saveAsRequested()
-                }
-                IconBtn {
-                    objectName: "openButton"
-                    glyph: "↑"
-                    tip: "JSON 파일 불러오기 (Ctrl+O)"
-                    onActivated: bar.openRequested()
-                }
-                IconBtn {
-                    objectName: "planImportButton"
-                    glyph: "⊕"
-                    tip: bar.mode === "ledger" ? "가계부로 가져오기 (엑셀·CSV·은행 내려받기)"
-                                               : "항목 가져오기 (엑셀·CSV)"
-                    onActivated: bar.importRequested()
+                    // '무엇이 적혀 있나' 는 `text` 로 묻는다 (테스트도 이것을 본다)
+                    readonly property string text: backend.dirty ? "● 저장 안 됨"
+                        : (backend.savedAt !== ""
+                           ? (backend.autosaveOn ? "자동 저장 " : "저장 ") + backend.savedAt
+                           : "저장")
+                    Layout.leftMargin: Theme.padXs
+                    implicitHeight: 28
+                    implicitWidth: saveLabel.implicitWidth + Theme.padSm * 2
+                    radius: Theme.radiusPill
+                    color: backend.dirty
+                           ? Qt.rgba(Theme.yellow.r, Theme.yellow.g, Theme.yellow.b,
+                                     saveHover.hovered ? 0.26 : 0.14)
+                           : (saveHover.hovered ? Theme.row : "transparent")
+                    Behavior on color { ColorAnimation { duration: Theme.fast } }
+                    Text {
+                        id: saveLabel
+                        anchors.centerIn: parent
+                        text: saveChip.text
+                        font.pixelSize: Theme.szLabel
+                        font.bold: backend.dirty
+                        color: backend.dirty ? Theme.yellow
+                                             : (saveHover.hovered ? Theme.text : Theme.textDim)
+                        Behavior on color { ColorAnimation { duration: Theme.fast } }
+                    }
+                    HoverHandler { id: saveHover }
+                    TapHandler { onTapped: bar.saveRequested() }
+                    ToolTip.visible: saveHover.hovered
+                    ToolTip.delay: 400
+                    ToolTip.text: "지금 저장 (Ctrl+S)\n" + backend.dataPath + "\n"
+                                  + (backend.autosaveOn
+                                     ? "고치고 몇 초 지나면 저절로 저장합니다."
+                                     : "아직 저장한 파일이 없어 자동 저장이 꺼져 있습니다. 한 번 저장하면 켜집니다.")
                 }
             }
         }
@@ -347,7 +364,30 @@ Rectangle {
 
         Item { Layout.fillWidth: true }
 
-        // ───────── 오른쪽: ⋯ ─────────
+        // ───────── 오른쪽: 파일 ▾ · ⋯ ─────────
+        Rectangle {
+            objectName: "fileButton"
+            implicitWidth: fileLabel.implicitWidth + Theme.padSm * 2
+            implicitHeight: 36
+            radius: Theme.radiusBtn
+            color: fileHover.hovered ? Theme.rowHover : Theme.row
+            border.width: 1
+            border.color: Theme.cardBorder
+            Behavior on color { ColorAnimation { duration: Theme.fast } }
+            Text {
+                id: fileLabel
+                anchors.centerIn: parent
+                text: "파일  ▾"
+                font.pixelSize: Theme.szLabel
+                font.bold: true
+                color: fileHover.hovered ? Theme.text : Theme.textDim
+            }
+            HoverHandler { id: fileHover }
+            TapHandler { onTapped: fileMenu.popup() }
+            ToolTip.visible: fileHover.hovered
+            ToolTip.delay: 400
+            ToolTip.text: "저장 · 불러오기 · 가져오기 · 내보내기"
+        }
         Rectangle {
             objectName: "moreButton"
             implicitWidth: 36
@@ -367,7 +407,7 @@ Rectangle {
             TapHandler { onTapped: moreMenu.popup() }
             ToolTip.visible: moreHover.hovered
             ToolTip.delay: 400
-            ToolTip.text: "내보내기 · 설정"
+            ToolTip.text: "설정 · 예시 데이터 · 전체 삭제"
         }
     }
 
@@ -405,9 +445,30 @@ Rectangle {
         }
     }
 
-    // ── ⋯ 메뉴 (시안: 내보내기 · 설정 · 예시 데이터) ──
+    // ── 파일 메뉴 — 드물게 쓰는 것을 글자와 단축키로 ──
+    // 단축키는 `Action.shortcut` 으로 달지 않고 글자로만 적는다. 같은 키가
+    // `Main.qml` 의 `Shortcut` 에도 있어서, 둘이 겹치면 Qt 는 **어느 쪽도**
+    // 부르지 않는다(모호한 단축키).
     Menu {
-        id: moreMenu
+        id: fileMenu
+        MenuItem { text: "저장  (Ctrl+S)"; onTriggered: bar.saveRequested() }
+        MenuItem {
+            objectName: "saveAsButton"
+            text: "다른 이름으로 저장…  (Ctrl+Shift+S)"
+            onTriggered: bar.saveAsRequested()
+        }
+        MenuItem {
+            objectName: "openButton"
+            text: "불러오기…  (Ctrl+O)"
+            onTriggered: bar.openRequested()
+        }
+        MenuSeparator {}
+        MenuItem {
+            objectName: "planImportButton"
+            text: bar.mode === "ledger" ? "가계부로 가져오기…  (Ctrl+I)" : "항목 가져오기…  (Ctrl+I)"
+            onTriggered: bar.importRequested()
+        }
+        MenuSeparator {}
         MenuItem { objectName: "excelButton"; text: "엑셀로 내보내기"; onTriggered: bar.excelRequested() }
         MenuItem {
             objectName: "pngButton"
@@ -420,9 +481,20 @@ Rectangle {
             onTriggered: bar.pngRequested()
         }
         MenuItem { objectName: "pdfButton"; text: "PDF 로 내보내기"; onTriggered: bar.pdfRequested() }
-        MenuSeparator {}
+    }
+
+    // ── ⋯ 메뉴 (설정 · 예시 데이터 · 전체 삭제) ──
+    Menu {
+        id: moreMenu
         MenuItem { objectName: "themeButton"; text: "설정 · 바탕색"; onTriggered: bar.settingsRequested() }
         MenuItem { text: "예시 데이터 넣기"; onTriggered: bar.sampleRequested() }
+        // 배포본에 함께 담긴 Qt·파이썬·라이브러리의 라이선스 (LGPL 이 '보이게 알려라' 고 한다)
+        MenuItem {
+            objectName: "noticesButton"
+            text: "오픈소스 라이선스"
+            enabled: backend.noticesUrl !== ""
+            onTriggered: Qt.openUrlExternally(backend.noticesUrl)
+        }
         MenuSeparator {}
         MenuItem {
             text: "전체 삭제"

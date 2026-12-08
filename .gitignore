@@ -15,3 +15,8 @@ imgui.ini
 
 # 받아 온 스티치 시안 (화면 그림과 디자인 설명) — 0.25.0 화면의 참고물이지 앱 코드가 아니다
 stitch_capability_explorer_ai/
+
+# 빌드 결과물과 스토어 계정 값
+build/
+dist/
+packaging/store.json

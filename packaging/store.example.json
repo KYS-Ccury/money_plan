@@ -1,0 +1,8 @@
+{
+  "_설명": "이 파일을 store.json 으로 복사하고, Partner Center > 앱 > 제품 관리 > 제품 ID 화면의 값을 그대로 옮겨 적는다. store.json 은 저장소에 올리지 않는다.",
+  "identity_name": "12345YourName.CapitalCalc",
+  "publisher": "CN=00000000-0000-0000-0000-000000000000",
+  "publisher_display_name": "YourName",
+  "display_name": "자본금 계산기",
+  "description": "목표 자본금까지의 계획과 가계부를 한곳에서"
+}
