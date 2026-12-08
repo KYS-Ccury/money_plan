@@ -13,8 +13,23 @@ import QtQuick
 QtObject {
     id: theme
 
+    // **면 색을 못 박은 모드도 있다.** 스티치 시안('Capital Clarity')은 카드·줄·
+    // 테두리 색을 네 단계로 정해 주므로, 바탕에서 계산해 흉내 내지 않고 그 값을
+    // 그대로 쓴다 (surfCard·surfRow·surfRowHover·surfBar·surfBorder·fg·fgDim).
+    // 적어 두지 않은 모드는 예전처럼 바탕색에서 계산한다.
+    //
     // ── 고를 수 있는 모드 ──
     readonly property var modes: [
+        { key: "clarity", name: "밝은 대시보드", hint: "스티치 시안 기본",
+          bg: "#faf8ff", accent: "#004ac6", point: "#2563eb",
+          inc: "#006c49", exp: "#ba1a1a", warm: "#784b00",
+          surfCard: "#f3f3fe", surfRow: "#ededf9", surfRowHover: "#e7e7f3",
+          surfBar: "#ffffff", surfBorder: "#c3c6d7", fg: "#191b23", fgDim: "#434655" },
+        { key: "clarityDark", name: "어두운 대시보드", hint: "스티치 시안 어두운 쪽",
+          bg: "#11131b", accent: "#b4c5ff", point: "#2563eb",
+          inc: "#4edea3", exp: "#ffb4ab", warm: "#ffb95f",
+          surfCard: "#191b23", surfRow: "#1d1f27", surfRowHover: "#282a32",
+          surfBar: "#0c0e16", surfBorder: "#434655", fg: "#e1e2ed", fgDim: "#c3c6d7" },
         { key: "ivory",   name: "미색 초록",   hint: "피그마 시안 기본",
           bg: "#f5f3ed", accent: "#145f43", point: "#cbea6d", inc: "#145f43", exp: "#c0563a", warm: "#d98456" },
         { key: "paper",   name: "흰 종이 쪽빛", hint: "밝고 차분하게",
@@ -33,7 +48,7 @@ QtObject {
           bg: "#141018", accent: "#a07bd8", point: "#d7c2f5", inc: "#5fd3a3", exp: "#f0707f", warm: "#e8976a" }
     ]
 
-    property string mode: "ivory"
+    property string mode: "clarity"
     // 모드의 바탕색 대신 직접 고른 색 (설정의 '직접 고르기'). 비우면 모드 색을 쓴다.
     property string customBg: ""
 
@@ -66,27 +81,37 @@ QtObject {
                        bgBase.b + (c.b - bgBase.b) * t, 1)
     }
 
+    // 모드가 면 색을 적어 뒀으면 그 값, 아니면 바탕에서 계산한 값.
+    //
+    // **바탕색을 직접 고른 경우에는 적어 둔 값을 쓰지 않는다** — 고른 바탕과
+    // 못 박힌 카드색이 어울린다는 보장이 없고, 그럴 때 계산이 제 몫을 한다.
+    function surf(key, derived) {
+        return (customBg === "" && cur[key] !== undefined) ? cur[key] : derived
+    }
+
     readonly property color bg: bgBase
     // 밝은 바탕에서는 카드가 **더 희고**(종이), 줄은 살짝 가라앉는다.
     // 어두운 바탕에서는 반대로 카드·줄이 바탕에서 떠오른다.
-    readonly property color card: light ? mixTo(true, 0.78) : mixTo(true, 0.045)
-    readonly property color cardBorder: light ? mixTo(false, 0.12) : mixTo(true, 0.11)
-    readonly property color row: light ? mixTo(false, 0.035) : mixTo(true, 0.075)
-    readonly property color rowHover: light ? mixTo(false, 0.07) : mixTo(true, 0.115)
-    readonly property color sidebar: light ? mixTo(true, 0.45) : mixTo(true, 0.02)
+    readonly property color card: surf("surfCard", light ? mixTo(true, 0.78) : mixTo(true, 0.045))
+    readonly property color cardBorder: surf("surfBorder", light ? mixTo(false, 0.12) : mixTo(true, 0.11))
+    readonly property color row: surf("surfRow", light ? mixTo(false, 0.035) : mixTo(true, 0.075))
+    readonly property color rowHover: surf("surfRowHover", light ? mixTo(false, 0.07) : mixTo(true, 0.115))
+    readonly property color sidebar: surf("surfBar", light ? mixTo(true, 0.45) : mixTo(true, 0.02))
 
-    readonly property color text: light ? "#19251f" : "#e8eaf0"
-    readonly property color textDim: light ? "#778079" : "#8a90a3"
+    readonly property color text: surf("fg", light ? "#19251f" : "#e8eaf0")
+    readonly property color textDim: surf("fgDim", light ? "#778079" : "#8a90a3")
 
     readonly property color accent: cur.accent
-    readonly property color accentSoft: soft(cur.accent)
+    // soft() 에는 **색 속성**을 넘긴다. `cur.accent` 는 "#004ac6" 같은 글자라
+    // `.r` 이 없고, 셈이 NaN 이 되어 칩·알약 바탕이 **검게** 칠해졌다.
+    readonly property color accentSoft: soft(accent)
     readonly property color green: cur.inc
     readonly property color red: cur.exp
     readonly property color orange: cur.warm
     readonly property color lime: cur.point
     readonly property color yellow: light ? "#8a6100" : "#f2c14e"
-    readonly property color greenSoft: soft(cur.inc)
-    readonly property color redSoft: soft(cur.exp)
+    readonly property color greenSoft: soft(green)
+    readonly property color redSoft: soft(red)
     readonly property color violet: light ? "#7b3fc4" : "#b57bee"   // 받을 대출 구간
     readonly property color teal: light ? "#117a8c" : "#4fc3dc"     // 만기에 받을 적금 구간
 
@@ -99,7 +124,7 @@ QtObject {
     readonly property color heroLabel: heroLum > 0.6 ? Qt.rgba(0.08, 0.13, 0.10, 0.6)
                                                      : Qt.rgba(1, 1, 1, 0.6)
 
-    readonly property string defaultMode: "ivory"
+    readonly property string defaultMode: "clarity"
 
     // 시나리오별 선·점 색 (1번부터). 모드의 색 넷으로 시작한다.
     readonly property var scenarioColors: [cur.accent, cur.warm, cur.inc, violet, teal, cur.exp, yellow, textDim]
@@ -110,10 +135,47 @@ QtObject {
         return kind === "loan" ? violet : (kind === "saving" ? teal : accent)
     }
 
-    readonly property int radius: 16
-    readonly property int radiusBig: 20
-    readonly property int pad: 16
-    readonly property int fast: 160
-    readonly property int normal: 320
-    readonly property int slow: 600
+    // ── 모양 (시안의 rounded) ──
+    // 단추·입력칸 8, 카드·판 12, 알약 9999. 예전 값은 16/20 이었다.
+    readonly property int radius: 12          // 카드·판
+    readonly property int radiusBig: 16
+    readonly property int radiusBtn: 8        // 단추·입력칸
+    readonly property int radiusPill: 9999    // 상태 알약·토글
+
+    // ── 간격 (시안의 spacing, 4·8 배수) ──
+    readonly property int padXs: 4
+    readonly property int padSm: 8
+    readonly property int pad: 16             // = gutter-md
+    readonly property int padLg: 24
+    readonly property int padXl: 32
+    readonly property int padSection: 40
+    readonly property int pageMargin: 24
+
+    // ── 움직임 (시안의 motion) ──
+    // 줄에 손을 올리거나 탭을 바꾸는 것은 **곧바로**(100ms), 펼쳐지는 것만
+    // 부드럽게(200ms). 시안에 "No decorative looping animations" 라고 적혀 있다.
+    readonly property int fast: 100           // state-change
+    readonly property int normal: 200         // surface-enter
+    readonly property int exitMs: 150         // surface-exit
+    readonly property int slow: 300
+
+    // ── 글꼴 (시안의 typography) ──
+    // KPI·제목은 Mulish, 표·컨트롤은 Instrument Sans, 숫자는 Spline Sans Mono,
+    // 한글은 Noto Sans KR. **글꼴 파일이 깔려 있지 않으면 Qt 가 조용히 다른
+    // 글꼴로 대신 그린다** — 그래서 뒤에 흔한 이름을 받쳐 둔다.
+    readonly property string fontDisplay: "Mulish, Noto Sans KR, Malgun Gothic, sans-serif"
+    readonly property string fontUi: "Instrument Sans, Noto Sans KR, Malgun Gothic, sans-serif"
+    readonly property string fontNum: "Spline Sans Mono, Consolas, monospace"
+
+    // 글자 크기 (시안의 이름 그대로)
+    readonly property int szDisplay: 36       // display-lg   (히어로 금액)
+    readonly property int szHeadline: 24      // headline-lg
+    readonly property int szHeadlineMd: 18    // headline-md  (카드 제목)
+    readonly property int szTitle: 15         // title-md
+    readonly property int szTitleSm: 13       // title-sm
+    readonly property int szBody: 14          // body-md
+    readonly property int szBodySm: 12        // body-sm
+    readonly property int szLabel: 13         // label-lg
+    readonly property int szLabelSm: 11       // label-sm
+    readonly property int szMono: 13          // mono-md
 }

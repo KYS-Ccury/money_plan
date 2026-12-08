@@ -27,3 +27,6 @@ ImportDialog 1.0 ImportDialog.qml
 GoalsDialog 1.0 GoalsDialog.qml
 PlanImportDialog 1.0 PlanImportDialog.qml
 LedgerWindow 1.0 LedgerWindow.qml
+TopBar 1.0 TopBar.qml
+HeroDash 1.0 HeroDash.qml
+SideTiles 1.0 SideTiles.qml

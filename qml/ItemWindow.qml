@@ -48,6 +48,9 @@ Window {
         w.requestActivate()
     }
 
+    // 본 창의 Ctrl+F 는 본 창에서만 듣는다 — 떼어 낸 창에도 제 것이 있어야 한다
+    Shortcut { sequences: ["Ctrl+F"]; onActivated: inner.focusSearch() }
+
     // 칸 두 개가 더 서려면 폭이 든다. 창이 좁을 때만 넓혀 준다
     // (사람이 줄여 놓은 창을 제멋대로 키우지 않도록, 켜는 순간에만 한 번).
     function setFuture(on) {
@@ -111,5 +114,16 @@ Window {
             futureOpen: w.futureOpen
             onFutureToggled: (on) => w.setFuture(on)
         }
+    }
+
+    // 알림은 본 창에만 있었다 — 여기서 ▤(가계부에 기록)를 눌러도 들어갔는지,
+    // 왜 안 들어갔는지 보이지 않았다. 이 창이 앞에 있을 때만 받는다
+    // (본 창에서 한 일까지 여기 뜨면 시끄럽다).
+    Toast { id: itemToast; objectName: "itemWindowToast" }
+    Connections {
+        target: backend
+        enabled: w.active
+        function onFailed(msg) { itemToast.show(msg, "error") }
+        function onLedgerRecorded(msg) { itemToast.show(msg, "ok") }
     }
 }

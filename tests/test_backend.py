@@ -748,9 +748,13 @@ def test_source_row_at_maps_visible_to_real():
     def visible():
         return [(g.data(g.index(r, 0), m.NameRole), b.sourceRowAt(r)) for r in range(g.rowCount())]
 
-    # 묶어 보기는 분류 순으로 재배치되므로 화면 순서 != 원본 순서
+    # 묶어 보기는 1차 분류 순서(CATEGORY_TREE: 자본 → 수입 → 주거 → 생활 → 금융)로
+    # 재배치되므로 화면 순서 != 원본 순서. 예전 기댓값 '청년도약계좌' 는 적금이
+    # 자본 바로 뒤에 오던 때의 순서라, 트리가 바뀐 뒤로 여기서 멈춰 아래의 매핑
+    # 검사까지 가지 못했다.
     rows = visible()
-    assert [name for name, _ in rows][:3] == ["보유 현금", "예금 (3.5%)", "청년도약계좌"]
+    assert [name for name, _ in rows][:3] == ["보유 현금", "예금 (3.5%)", "급여"]
+    assert rows[2][1] != 2                                    # 원본 세 번째(청년도약계좌)가 아니다
     for name, src in rows:
         assert m.data(m.index(src, 0), m.NameRole) == name    # 가리키는 원본이 맞는다
 
@@ -911,27 +915,70 @@ def test_to_ledger_single():
     assert got["대출"][0] == "대출 상환" and abs(got["대출"][1] - 120_000) < 1   # 그 달 이자
 
 
+def test_to_ledger_counts_the_month_it_goes_into():
+    """가계부에 넣는 금액은 **넣을 달** 로 센다. 그리고 들어가면 알린다.
+
+    예전에는 늘 기준일 달(0개월)로 세서, 6월에 시작하는 월급은 6월 가계부에도
+    '오고 가는 돈이 없다' 며 안 들어갔고, 3월에 들어올 일시 수입은 아무 달에나
+    통째로 들어갔다. 들어갔을 때는 본 창 상태 줄에만 적혀서, 따로 띄운 항목
+    창에서는 들어갔는지 알 수 없었다.
+    """
+    from capital_calc.model import CATEGORY_LIST
+    b = Backend(Plan(months=24, start_date="2026-01-01"))
+    fails, done = [], []
+    b.failed.connect(fails.append)
+    b.ledgerRecorded.connect(done.append)
+    inc = CATEGORY_LIST.index(Category.INCOME)
+    once = CATEGORY_LIST.index(Category.INCOME_ONCE)
+    b.addItem("새 월급", inc, 2_000_000, 0, True, "2026-06-01", "", "[]", 0, "", "", 0, 0, 0,
+              False, 0, "", False, False, 25)
+    b.addItem("수당", once, 500_000, 0, True, "2026-03-10")
+    entries = b._ws.ledger.entries
+
+    b.ledgerYear, b.ledgerMonth = "2026", 3
+    assert b.toLedger(0) is False
+    assert "2026년 6월부터" in fails[-1] and "2026년 3월" in fails[-1]
+    assert b.toLedger(1) is True
+    assert (entries[-1].date, entries[-1].amount) == ("2026-03-10", 500_000)
+    assert "2026년 3월 10일" in done[-1] and "수당" in done[-1]
+
+    # 일시 수입은 그 달이 아니면 넣지 않는다 (예전에는 아무 달에나 들어갔다)
+    b.ledgerMonth = 4
+    n = len(entries)
+    assert b.toLedger(1) is False and len(entries) == n
+    assert "2026년 3월" in fails[-1] and "넣지 않았습니다" in fails[-1]
+
+    # 월급은 시작한 달부터 들어간다 — 제 날(25일)로
+    b.ledgerMonth = 6
+    assert b.toLedger(0) is True
+    assert (entries[-1].date, entries[-1].amount) == ("2026-06-25", 2_000_000)
+    assert len(done) == 2
+
+
 def test_import_plan_to_ledger():
     b = Backend(sample_plan())
     fails = []
     b.failed.connect(fails.append)
 
     added = b.importPlanToLedger()
-    # 현금·예금은 빠진다. 전셋집은 보증금과 월세 두 항목이다
-    assert added == 8 and b.ledgerSummary["count"] == 8
+    # 현금·예금은 빠진다. 전셋집은 보증금과 월세 두 항목이다.
+    # 성과급은 6개월 뒤에 들어오는 일시 수입이라 이번 달에는 넣지 않는다
+    # (예전에는 날짜를 안 보고 넣어서 8건이었다)
+    assert added == 7 and b.ledgerSummary["count"] == 7
     names = {b.ledgerItems.data(b.ledgerItems.index(r, 0), b.ledgerItems.NameRole)
              for r in range(b.ledgerItems.rowCount())}
     assert "보유 현금" not in names and "급여" in names
+    assert "성과급" not in names
 
     # 두 번째는 전부 건너뛴다
     assert b.importPlanToLedger() == 0
     assert "이미 가계부에 있습니다" in fails[-1]
-    assert b.ledgerSummary["count"] == 8
+    assert b.ledgerSummary["count"] == 7
 
     # 하나를 지우면 그것만 다시 들어온다
     b.removeEntry(0)
     assert b.importPlanToLedger() == 1
-    assert b.ledgerSummary["count"] == 8
+    assert b.ledgerSummary["count"] == 7
 
     # 기록할 게 없으면 알린다
     b3 = Backend(Plan(months=12, target=0, start_date="2026-01-01"))
@@ -1632,7 +1679,9 @@ def test_pay_goes_in_and_out_of_every_entry_point():
     b.addEntryRepeat("2026-11-03", "통신", 88_000, "휴대폰", "", 3, "자동이체")
     assert [e.pay for e in ws.ledger.entries[1:]] == ["자동이체"] * 3
 
-    assert b.addFixed("월세", "주거/관리비", 600_000, 5, "", "2026-11", "", "계좌이체") == ""
+    # 끝을 시작과 같은 달로 묶는다. 끝이 비어 있으면 2026-11 부터 **오늘이 든 달까지**
+    # 다 적혀서, 달이 바뀔 때마다 rule 달린 줄 수가 달라졌다 (12월에 돌리면 둘).
+    assert b.addFixed("월세", "주거/관리비", 600_000, 5, "", "2026-11", "2026-11", "계좌이체") == ""
     assert b.fixedRows[0]["pay"] == "계좌이체"
     assert [e.pay for e in ws.ledger.entries if e.rule] == ["계좌이체"]
 
@@ -1787,7 +1836,11 @@ def test_import_spanning_two_years_lands_where_most_of_it_is():
     b._mark_import(rows, [], "시험", "시험")
     assert b.applyImport(True, "") == 6
 
-    assert b.ledgerPeriod == "2026"                 # 다섯 건이 있는 해로 간다
+    # 다섯 건이 있는 해로 간다. 그 해 안에서는 다섯 건이 모두 12월이라 **그 달**
+    # 을 보여 준다 — '한 달뿐이면 그 달' 은 고른 해 안에서 센다. 해 전체로 넓혀도
+    # 보이는 것은 같은 다섯 건이고, 달로 좁혀야 1월 한 건이 '다른 해' 라는 상태 줄과
+    # 맞는다. (예전 기댓값 '2026' 은 가져온 줄 전체의 달 수로 셌다.)
+    assert b.ledgerPeriod == "2026-12"
     assert b.ledgerItems.rowCount() == b.ledgerSummary["count"] == 5
     assert "다른 해" in b.status                     # 안 보이는 1건을 말해 준다
 
@@ -2560,7 +2613,7 @@ def test_plan_import_preview_sums_by_side():
     assert info["capital"] == 1000
     assert info["income"] == 200
     assert info["cost"] == 510                       # 보증금 + 관리비
-    rows = {r["name"]: r["side"] for r in b.planImportRows()}
+    rows = {r["name"]: r["side"] for r in b.planImportRows}
     assert rows == {"현금": "capital", "급여": "income",
                     "전셋집": "cost", "관리비": "cost"}
     b.cancelPlanImport()
@@ -2674,7 +2727,7 @@ def test_importing_the_same_list_twice_does_not_pile_up():
     b.updateItem(row, "자동차 보험료", 8, 1_200_000, 0, True)      # 8 = 고정 지출
     info = b.previewPlanImportText(text)
     assert info["dupes"] == 2, "고쳐 둔 항목을 못 알아봤다"
-    rows = {r["name"]: r for r in b.planImportRows()}
+    rows = {r["name"]: r for r in b.planImportRows}
     assert rows["자동차 보험료"]["sameName"] is True        # 똑같지는 않지만 이름이 같다
     assert rows["급여"]["dupe"] is True                     # 이쪽은 아주 똑같다
     assert b.applyPlanImport() == 0
@@ -3021,3 +3074,130 @@ def test_warn_role_marks_saving_without_maturity():
     assert b.categoryInfo(2)["isSaving"] is True      # 2 = 적금/저축(월)
     assert b.categoryInfo(0)["isSaving"] is False
 
+
+
+def test_item_search_shows_only_the_rows_that_match():
+    """항목 목록 검색 — 장과 같이 **보기만** 거르고, 숫자는 모든 항목을 센다.
+
+    머리줄의 `합계`·`N개` 만 걸러진 것을 센다. 그 줄은 '지금 보이는 것' 의
+    요약이라, 세 줄만 보이는데 열여섯 개를 더한 합계가 적혀 있으면 틀린 말이다.
+    """
+    b = Backend(Plan(months=12, start_date="2026-01-01"))
+    b.addItem("콩이 급여", 4, 2_400_000, 0, True)       # 4 = 월 수입
+    b.addItem("또니 급여", 4, 2_000_000, 0, True)
+    b.addItem("원룸 월세", 6, 500_000, 0, True)         # 6 = 월세
+
+    assert b.groupedItems.rowCount() == 3 and b.visibleItemCount == 3
+    assert b.groupSummary("월 수입")["count"] == 2
+    before = b.monthlyIncome
+
+    b.itemQuery = "콩이"
+    assert b.groupedItems.rowCount() == 1
+    assert b.visibleItemCount == 1
+    assert b.groupSummary("월 수입")["count"] == 1
+    assert b.groupSummary("월 수입")["total"] == 2_400_000
+    assert b.groupSummary("월세")["count"] == 0          # 한 줄도 안 보이는 분류
+    assert b.monthlyIncome == before                      # 계산은 그대로
+
+    b.clearItemQuery()
+    assert b.itemQuery == "" and b.groupedItems.rowCount() == 3
+
+
+def test_item_search_scope_decides_where_to_look():
+    """칸 앞의 고르개 — 전체(이름+분류) · 이름 · 분류."""
+    b = Backend(Plan(months=12, start_date="2026-01-01"))
+    b.addItem("월세 보조금", 4, 300_000, 0, True)        # 이름에 '월세'
+    b.addItem("원룸", 6, 500_000, 0, True)               # 분류가 '월세'
+
+    assert b.itemScopeNames == ["전체", "이름", "분류"]
+    assert b.itemScope == 0
+
+    b.itemQuery = "월세"
+    assert b.visibleItemCount == 2                        # 전체: 양쪽 다 걸린다
+
+    b.itemScope = 1                                       # 이름만
+    assert b.visibleItemCount == 1
+    assert b.groupSummary("월 수입")["count"] == 1
+    assert b.groupSummary("월세")["count"] == 0
+
+    b.itemScope = 2                                       # 분류만
+    assert b.visibleItemCount == 1
+    assert b.groupSummary("월세")["count"] == 1
+
+    b.itemScope = 99                                      # 없는 번호는 무시한다
+    assert b.itemScope == 2
+
+
+def test_item_query_keeps_the_letters_as_typed():
+    """칸에 비칠 글자는 적은 그대로, 맞춰 보기는 대소문자를 안 가린다.
+
+    맞춰 보려고 casefold 한 것을 그대로 돌려주면, 영문을 치는 동안 글자가
+    제멋대로 소문자로 내려앉는다.
+    """
+    b = Backend(Plan(months=12, start_date="2026-01-01"))
+    b.addItem("Rent Support", 4, 300_000, 0, True)
+
+    b.itemQuery = "RENT"
+    assert b.itemQuery == "RENT"
+    assert b.visibleItemCount == 1
+
+
+def test_group_total_counts_only_the_page_you_are_on():
+    """장을 고르면 머리줄 합계도 그 장만 센다.
+
+    전에는 `groupSummary()` 가 `plan.items` 를 통째로 세서, 장을 고르면 한 줄만
+    보이는데 머리줄에는 두 장을 다 더한 합계가 적혀 있었다.
+    """
+    b = Backend(Plan(months=12, start_date="2026-01-01"))
+    b.addItem("집 월세", 6, 500_000, 0, True)
+    assert b.addPage("가게") is True                      # 만들면 그 장을 편다
+    b.addItem("가게 월세", 6, 900_000, 0, True)
+
+    assert b.activePage == "가게"
+    assert b.groupedItems.rowCount() == 1
+    assert b.groupSummary("월세")["count"] == 1
+    assert b.groupSummary("월세")["total"] == 900_000
+
+    b.activePage = ""                                     # '전체'
+    assert b.groupSummary("월세")["count"] == 2
+    assert b.groupSummary("월세")["total"] == 1_400_000
+
+
+def test_hero_height_is_remembered_outside_the_data_file():
+    """가름대로 정한 큰 카드 높이는 창 상태 파일에 남고, 데이터는 안 더럽힌다."""
+    from PySide6.QtCore import QSettings
+    from capital_calc import backend as bk
+
+    b = Backend()
+    before = b.dirty
+    try:
+        b.saveHeroHeight(300)
+        assert Backend().heroHeight() == 300
+        assert b.dirty == before                # '저장 안 됨' 이 붙지 않는다
+        b.saveHeroHeight(50)                    # 말이 안 되는 값은 안 적는다
+        assert Backend().heroHeight() == 300
+    finally:
+        # 창 상태 파일은 한 번 돌리는 동안 함께 쓴다 — 뒤의 화면 시험이
+        # 300 으로 뜨지 않게 지워 둔다
+        st = QSettings(str(bk._window_file()), QSettings.Format.IniFormat)
+        st.remove("plan/heroHeight")
+        st.sync()
+
+
+def test_peak_trend_and_milestones_read_the_one_pass_series():
+    """`peakNet`·`trend`·`milestones` 는 한 번 훑은 순 자본을 쓴다.
+
+    예전에는 달마다 `net_at(m)` 을 불렀다 — 그것은 0..m-1 개월을 매번 처음부터
+    더해서, `peakNet` 하나가 600 달 × 600 달 / 2 를 돌았다 (예시 계획에서 1.09초).
+    한눈에 보기가 뜰 때마다 이것을 읽어 느렸다. 값은 그대로여야 한다.
+    """
+    p = sample_plan()
+    b = Backend(p)
+    # 더하는 차례가 달라 소수점 끝이 다를 수 있다 — 원 단위로 견준다
+    want = [p.net_at(m) for m in range(p.months + 1)]
+    assert all(abs(x - y) < 0.5 for x, y in zip(b.trend, want))
+    assert len(b.trend) == len(want)
+    for row in b.milestones:
+        assert abs(row["net"] - p.net_at(row["month"])) < 0.5
+    assert b.peakNet == max(p.net_series(600))
+    assert b.peakNet >= max(b.trend)

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Shapes
 
 // 월별 순 자본 추이.
@@ -64,7 +65,46 @@ Item {
         return h
     }
     function xOf(m) { return m / Math.max(1, chart.lastMonth) * plot.width }
-    function yOf(val) { var s = (chart.hiV - chart.loV) || 1; return plot.height - (val - chart.loV) / s * plot.height }
+
+    // ---- 세로 확대 ----
+    // `loV..hiV` 는 0 과 목표까지 늘 품는다. 목표가 멀면 선이 납작하게 깔려
+    // 오르내림이 안 보였다. 휠·＋/－·위아래 끌기로 세로 폭을 좁히고 넓힌다.
+    // `zoomed` 가 거짓이면 예전처럼 전체를 본다 (두 번 누르기·⟲ 로 돌아온다).
+    property bool zoomed: false
+    property real viewLo: 0
+    property real viewHi: 1
+    readonly property real yLo: zoomed ? viewLo : loV
+    readonly property real yHi: zoomed ? viewHi : hiV
+    readonly property real fullSpan: Math.max(1, hiV - loV)
+
+    function valueAtY(py) {
+        return yLo + (1 - py / Math.max(1, plot.height)) * (yHi - yLo)
+    }
+    // anchor 값은 화면에서 제자리에 둔 채 폭을 factor 배로 (factor < 1 이면 확대)
+    function zoomBy(factor, anchor) {
+        var lo = yLo, hi = yHi, span = hi - lo
+        var ns = span * factor
+        if (ns >= fullSpan) { zoomed = false; return }       // 전체보다 넓히면 전체로
+        ns = Math.max(ns, fullSpan / 200)                  // 너무 좁히면 선이 사라진다
+        var a = (anchor === undefined) ? (lo + hi) / 2 : anchor
+        var t = span > 0 ? (a - lo) / span : 0.5
+        viewLo = a - t * ns
+        viewHi = viewLo + ns
+        zoomed = true
+    }
+    // 값이 움직이는 범위에 딱 맞춘다 (위아래 8% 여유)
+    function fitData() {
+        var v = values || []
+        if (v.length < 2) return
+        var lo = v[0], hi = v[0]
+        for (var i = 1; i < v.length; i++) { lo = Math.min(lo, v[i]); hi = Math.max(hi, v[i]) }
+        var pad = Math.max((hi - lo) * 0.08, Math.abs(hi) * 0.002, 1)
+        viewLo = lo - pad; viewHi = hi + pad
+        zoomed = (viewHi - viewLo) < fullSpan
+    }
+    function resetZoom() { zoomed = false }
+
+    function yOf(val) { var s = (chart.yHi - chart.yLo) || 1; return plot.height - (val - chart.yLo) / s * plot.height }
 
     // 지금까지 그려진 마지막 지점 (애니메이션)
     readonly property real lastIdx: {
@@ -376,6 +416,77 @@ Item {
         HoverHandler {
             onPointChanged: chart.hoverMonth = Math.round(point.position.x / plot.width * chart.lastMonth)
             onHoveredChanged: if (!hovered) chart.hoverMonth = -1
+        }
+
+        // 휠: 마우스가 가리키는 금액을 제자리에 두고 세로로 좁히고 넓힌다
+        WheelHandler {
+            target: null                 // 무엇을 키우지 말고 신호만 준다
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: (ev) => {
+                var steps = ev.angleDelta.y / 120
+                if (steps === 0) return
+                chart.zoomBy(Math.pow(0.85, steps), chart.valueAtY(point.position.y))
+            }
+        }
+        // 위아래로 끌면 확대한 채로 위아래를 옮긴다
+        DragHandler {
+            id: panDrag
+            target: null
+            xAxis.enabled: false
+            enabled: chart.zoomed
+            property real startLo: 0
+            property real startHi: 0
+            onActiveChanged: if (active) { startLo = chart.viewLo; startHi = chart.viewHi }
+            onTranslationChanged: {
+                var per = (startHi - startLo) / Math.max(1, plot.height)
+                chart.viewLo = startLo + translation.y * per
+                chart.viewHi = startHi + translation.y * per
+            }
+        }
+        TapHandler { onDoubleTapped: chart.resetZoom() }
+    }
+
+    // 확대 중일 때 보이는 위·아래 끝 금액 (어디를 보고 있는지)
+    Text {
+        visible: chart.zoomed
+        anchors { left: parent.left; top: parent.top; leftMargin: 12; topMargin: 4 }
+        text: backend.won(chart.yHi); color: Theme.textDim; font.pixelSize: 10
+    }
+    Text {
+        visible: chart.zoomed
+        anchors { left: parent.left; bottom: parent.bottom; leftMargin: 56; bottomMargin: 6 }
+        text: "↓ " + backend.won(chart.yLo); color: Theme.textDim; font.pixelSize: 10
+    }
+
+    // 세로 확대 단추: ＋ － ↕(맞춤) ⟲(전체)
+    Row {
+        objectName: "zoomButtons"
+        anchors { right: parent.right; top: parent.top; rightMargin: 72; topMargin: 2 }
+        spacing: 2
+        Repeater {
+            model: [{ g: "＋", tip: "세로로 늘리기 (휠 위)" },
+                    { g: "－", tip: "세로로 줄이기 (휠 아래)" },
+                    { g: "↕", tip: "선이 움직이는 폭에 맞추기" },
+                    { g: "⟲", tip: "전체 보기 (그래프를 두 번 눌러도 됩니다)" }]
+            delegate: Rectangle {
+                id: zb
+                required property var modelData
+                required property int index
+                width: 22; height: 20; radius: 5
+                visible: zb.index < 3 || chart.zoomed
+                color: zbHover.hovered ? Theme.rowHover : "transparent"
+                Text { anchors.centerIn: parent; text: zb.modelData.g; color: Theme.textDim; font.pixelSize: 12 }
+                HoverHandler { id: zbHover }
+                TapHandler {
+                    onTapped: {
+                        if (zb.index === 0) chart.zoomBy(0.7)
+                        else if (zb.index === 1) chart.zoomBy(1 / 0.7)
+                        else if (zb.index === 2) chart.fitData()
+                        else chart.resetZoom()
+                    }
+                }
+                ToolTip.visible: zbHover.hovered; ToolTip.delay: 400; ToolTip.text: zb.modelData.tip
+            }
         }
     }
 

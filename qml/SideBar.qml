@@ -81,6 +81,11 @@ Rectangle {
                 delegate: Rectangle {
                     id: nav
                     required property var modelData
+                    // 떼어낼 수 있는 화면만 ⧉ 를 단다 — 계획은 '항목 목록' 을,
+                    // 가계부는 가계부를 뗀다. '한눈에' 는 뗄 것이 없다.
+                    readonly property bool canPop: modelData.m === "plan" || modelData.m === "ledger"
+                    readonly property bool out: modelData.m === "ledger" ? bar.ledgerPopped
+                                              : (modelData.m === "plan" ? bar.itemsPopped : false)
                     // 따로 띄워 둔 가계부는 본 창의 '화면' 이 아니지만 켜져 있다는 건 보여 준다
                     readonly property bool popped: modelData.m === "ledger" && bar.ledgerPopped
                     readonly property bool on: bar.mode === modelData.m || popped
@@ -92,7 +97,7 @@ Rectangle {
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 13; anchors.rightMargin: 13
+                        anchors.leftMargin: 13; anchors.rightMargin: 9
                         spacing: 12
                         Text {
                             text: nav.modelData.g
@@ -100,15 +105,47 @@ Rectangle {
                             font.pixelSize: 14
                         }
                         Text {
-                            text: nav.modelData.t + (nav.popped ? "  ⧉" : "")
+                            text: nav.modelData.t
                             color: nav.on ? Theme.accent : Theme.textDim
                             font.pixelSize: 13; font.bold: nav.on
                             Layout.fillWidth: true
                         }
+                        // ⧉ — 마우스를 올렸거나 이미 떼어냈을 때만 선다
+                        Rectangle {
+                            objectName: "navPopIcon_" + nav.modelData.m
+                            visible: nav.canPop && (navHover.hovered || nav.out)
+                            Layout.preferredWidth: 24; Layout.preferredHeight: 24
+                            radius: 6
+                            color: navPopHover.hovered ? Theme.cardBorder : "transparent"
+                            Text {
+                                anchors.centerIn: parent
+                                text: "⧉"
+                                font.pixelSize: 12
+                                font.bold: nav.out
+                                color: nav.out ? Theme.accent : Theme.textDim
+                            }
+                            HoverHandler { id: navPopHover }
+                            TapHandler {
+                                onTapped: {
+                                    if (nav.modelData.m === "ledger") bar.ledgerPopRequested()
+                                    else bar.itemsPopRequested()
+                                }
+                            }
+                            ToolTip.visible: navPopHover.hovered
+                            ToolTip.text: {
+                                if (nav.modelData.m === "ledger")
+                                    return bar.ledgerPopped
+                                         ? "가계부를 본 창 안으로 되돌립니다 (Ctrl+Shift+2)"
+                                         : "가계부만 다른 창으로 떼어 냅니다 (Ctrl+Shift+2)"
+                                return bar.itemsPopped
+                                     ? "항목 목록을 본 창 안으로 되돌립니다 (Ctrl+Shift+1)"
+                                     : "항목 목록만 다른 창으로 떼어 냅니다 (Ctrl+Shift+1)"
+                            }
+                        }
                     }
                     HoverHandler { id: navHover }
                     TapHandler { onTapped: bar.modePicked(nav.modelData.m) }
-                    ToolTip.visible: navHover.hovered && nav.popped
+                    ToolTip.visible: navHover.hovered && nav.popped && !navPopHover.hovered
                     ToolTip.text: "가계부는 따로 띄운 창에 있습니다 (눌러 그 창으로)"
                 }
             }

@@ -460,6 +460,9 @@ class GroupedItems(QSortFilterProxyModel):
         self._collapsed: set[int] = set()
         self._grouped = True          # 끄면 원본 순서 그대로 (ListView 의 모델은 바꾸지 않는다)
         self._page = ""               # "" 면 모든 장 (= '전체' 탭)
+        self._query_text = ""         # 사람이 적은 그대로 (칸에 다시 비칠 글자)
+        self._query = ""              # 맞춰 볼 때 쓰는 것 (casefold). "" 면 안 거른다
+        self._scope = "all"           # 무엇을 뒤질까: all | name | category
         self.setSourceModel(source)
         self.setSortRole(ItemListModel.CategoryIndexRole)
         self.setDynamicSortFilter(True)
@@ -467,6 +470,24 @@ class GroupedItems(QSortFilterProxyModel):
 
     def roleNames(self) -> dict:  # noqa: N802
         return self.sourceModel().roleNames()
+
+    def _refilter(self, change) -> None:
+        """거르는 조건을 바꾸고 줄을 다시 거른다.
+
+        `invalidateFilter()` 는 Qt 6.10 에서 낡은 것이 되어 부를 때마다
+        DeprecationWarning 이 났다. 새 방식은 조건을 바꾸기 **전에**
+        `beginFilterChange()`, 바꾼 **뒤에** `endFilterChange(Rows)` 를 부르는
+        것이다 (줄만 거르므로 열은 다시 보지 않는다). 6.10 보다 앞선 Qt 에는
+        그 둘이 없어서, 그때는 낡지 않은 `invalidateRowsFilter()` 로 간다.
+        """
+        begin = getattr(self, "beginFilterChange", None)
+        if begin is None:
+            change()
+            self.invalidateRowsFilter()
+            return
+        begin()
+        change()
+        self.endFilterChange(QSortFilterProxyModel.Direction.Rows)
 
     def set_page(self, page: str) -> None:
         """보여 줄 장. 빈 문자열이면 모든 장을 함께 본다.
@@ -476,19 +497,65 @@ class GroupedItems(QSortFilterProxyModel):
         """
         page = page or ""
         if page != self._page:
-            self._page = page
-            self.invalidateFilter()
+            self._refilter(lambda: setattr(self, "_page", page))
 
     @property
     def page(self) -> str:
         return self._page
 
-    def filterAcceptsRow(self, row: int, parent: QModelIndex) -> bool:  # noqa: N802
-        if not self._page:
+    def set_query(self, text: str) -> None:
+        """검색어. 빈 문자열이면 안 거른다."""
+        self._query_text = text or ""
+        q = self._query_text.strip().casefold()
+        if q != self._query:
+            self._refilter(lambda: setattr(self, "_query", q))
+
+    @property
+    def query(self) -> str:
+        """사람이 적은 그대로 (맞춰 보는 것은 `self._query`)."""
+        return self._query_text
+
+    def set_scope(self, scope: str) -> None:
+        """무엇을 뒤질지 — all(이름+분류) · name · category."""
+        scope = scope if scope in ("all", "name", "category") else "all"
+        if scope != self._scope:
+            if self._query:              # 검색어가 없으면 거를 것도 없다
+                self._refilter(lambda: setattr(self, "_scope", scope))
+            else:
+                self._scope = scope
+
+    @property
+    def scope(self) -> str:
+        return self._scope
+
+    def accepts(self, name: str, category: str, page: str) -> bool:
+        """이 항목이 지금 목록에 보일까 — 장과 검색어를 함께 본다.
+
+        **규칙을 여기 한 군데에만 둔다.** 목록의 줄은 `filterAcceptsRow` 가,
+        분류 머리줄의 `합계`·`N개` 는 `Backend.groupSummary()` 가 세는데, 둘이
+        따로 세면 어긋난다 — 실제로 장을 고르면 세 줄만 보이는데 머리줄에는
+        열여섯 개를 다 더한 합계가 적혀 있었다. 둘 다 이 함수를 부른다.
+        """
+        if self._page and (page or PAGE_DEFAULT) != self._page:
+            return False
+        if not self._query:
             return True
-        idx = self.sourceModel().index(row, 0, parent)
-        got = self.sourceModel().data(idx, ItemListModel.PageRole) or PAGE_DEFAULT
-        return got == self._page
+        if self._scope == "name":
+            hay = name or ""
+        elif self._scope == "category":
+            hay = category or ""
+        else:
+            hay = (name or "") + " " + (category or "")
+        return self._query in hay.casefold()
+
+    def filterAcceptsRow(self, row: int, parent: QModelIndex) -> bool:  # noqa: N802
+        if not self._page and not self._query:
+            return True                  # 거를 것이 없으면 줄을 읽지도 않는다
+        src = self.sourceModel()
+        idx = src.index(row, 0, parent)
+        return self.accepts(src.data(idx, ItemListModel.NameRole) or "",
+                            src.data(idx, ItemListModel.CategoryRole) or "",
+                            src.data(idx, ItemListModel.PageRole) or "")
 
     def set_grouped(self, on: bool) -> None:
         """분류별 묶기 켜기/끄기. 끄면 걸러내지도 정렬하지도 않는다."""
@@ -704,6 +771,7 @@ class Backend(QObject):
     itemsChanged = Signal()
     dataPathChanged = Signal()
     groupsChanged = Signal()        # 묶어 보기 켜짐/꺼짐, 접힘 상태 변화
+    itemFilterChanged = Signal()    # 항목 목록 검색어·검색 범위 변화
     scenariosChanged = Signal()     # 시나리오 추가/삭제/이름/활성 변경
     ledgerChanged = Signal()        # 가계부 내역·기간 변경
     budgetsChanged = Signal()       # 예산만 변경 (가계부 집계는 그대로)
@@ -717,6 +785,7 @@ class Backend(QObject):
     exported = Signal(str)     # 엑셀 내보내기 완료 (경로)
     loaded = Signal(str)       # 불러오기 완료 (경로)
     failed = Signal(str)       # 실패 메시지
+    ledgerRecorded = Signal(str)   # 계획 → 가계부 기록 성공 (어느 달 며칠에 얼마를)
 
     def __init__(self, plan: Plan | Workspace | None = None, parent: QObject | None = None):
         super().__init__(parent)
@@ -855,6 +924,57 @@ class Backend(QObject):
             self.groupsChanged.emit()
 
     groupByCategory = Property(bool, _get_group_by, _set_group_by, notify=groupsChanged)
+
+    # ---- 항목 목록 검색 ----
+    #
+    # 장과 같은 성격이다 — **보기만 거르고 계산은 전부 센다.** 검색 중에도 순
+    # 자본·요약·그래프는 열여섯 개를 다 세므로, 숫자가 안 변하는 것이 맞다.
+    # (분류 머리줄의 합계만 걸러진 것을 센다 — 그 줄은 '지금 보이는 것' 의 요약이다.)
+    ITEM_SCOPES: list[tuple[str, str]] = [("all", "전체"), ("name", "이름"), ("category", "분류")]
+
+    @Property("QVariantList", constant=True)
+    def itemScopeNames(self) -> list[str]:
+        """검색칸 앞 고르개에 세울 이름들 (ITEM_SCOPES 와 **차례가 같다**)."""
+        return [label for _, label in Backend.ITEM_SCOPES]
+
+    def _get_item_query(self) -> str:
+        return self._grouped.query
+
+    def _set_item_query(self, text: str) -> None:
+        if (text or "") != self._grouped.query:
+            self._grouped.set_query(text)
+            self.itemFilterChanged.emit()
+
+    itemQuery = Property(str, _get_item_query, _set_item_query, notify=itemFilterChanged)
+
+    def _get_item_scope(self) -> int:
+        """고르개의 차례 번호 (QML 이 ComboBox 에 바로 꽂는다)."""
+        for i, (key, _) in enumerate(Backend.ITEM_SCOPES):
+            if key == self._grouped.scope:
+                return i
+        return 0
+
+    def _set_item_scope(self, index: int) -> None:
+        i = int(index)
+        if not (0 <= i < len(Backend.ITEM_SCOPES)):
+            return
+        key = Backend.ITEM_SCOPES[i][0]
+        if key != self._grouped.scope:
+            self._grouped.set_scope(key)
+            self.itemFilterChanged.emit()
+
+    itemScope = Property(int, _get_item_scope, _set_item_scope, notify=itemFilterChanged)
+
+    @Property(int, notify=itemFilterChanged)
+    def visibleItemCount(self) -> int:
+        """지금 목록에 보이는 줄 수. 거르는 것이 없으면 itemCount 와 같다."""
+        return self._grouped.rowCount()
+
+    @Slot()
+    def clearItemQuery(self) -> None:
+        if self._grouped.query:
+            self._grouped.set_query("")
+            self.itemFilterChanged.emit()
 
     # ---- 장(페이지) ----
     #
@@ -1006,7 +1126,11 @@ class Backend(QObject):
         except ValueError:
             return {"count": 0, "total": 0.0, "monthly": 0.0, "catIndex": -1, "group": ""}
         basis = self._plan.basis
-        all_items = [i for i in self._plan.items if i.category == cat]
+        first = self._plan.first_page()
+        # 지금 목록에 **보이는** 것만 센다 (장·검색어). 잣대는 프록시가 쥐고 있다
+        all_items = [i for i in self._plan.items
+                     if i.category == cat
+                     and self._grouped.accepts(i.name, cat.value, i.page or first)]
         items = [i for i in all_items if i.active]       # 합계는 켜진 것만
         monthly = 0.0
         for it in items:
@@ -1571,13 +1695,17 @@ class Backend(QObject):
     @Property(float, notify=summaryChanged)
     def peakNet(self) -> float:
         """50년 내 순 자본 최댓값 (도달 불가일 때 '최대 얼마까지' 안내용)."""
-        s = self._s()
-        return max(s.net_at(m) for m in range(0, s.MAX_LOOKAHEAD + 1))
+        # `net_at(m)` 은 0..m-1 개월을 매번 처음부터 더한다. 600 달을 그렇게
+        # 물으면 달 × 달 / 2 ≈ 18만 번 × 항목 수 — 예시 계획(항목 10개)에서
+        # 1.09초였고, 한눈에 보기가 새로 뜰 때마다 이 값을 읽어 느렸다.
+        # 한 번 훑어 쌓는 `_series()` 로 같은 값을 12ms 에 얻는다 (캐시도 된다).
+        return max(self._series(self._s().MAX_LOOKAHEAD))
 
     @Property("QVariantList", notify=summaryChanged)
     def trend(self) -> list[float]:
-        s = self._s()
-        return [s.net_at(m) for m in range(s.months + 1)]
+        # net_at 을 달마다 부르면 제곱으로 는다 — 한 번 훑은 값을 쓴다
+        n = self._s().months
+        return self._series(n)[:n + 1]
 
     MILESTONE_MONTHS = (6, 12, 24, 36)
 
@@ -1585,9 +1713,10 @@ class Backend(QObject):
     def milestones(self) -> list[dict]:
         """6/12/24/36개월 시점 지표. 그래프 마커와 표에 사용."""
         s = self._s()
+        series = self._series(max(self.MILESTONE_MONTHS))
         out = []
         for m in self.MILESTONE_MONTHS:
-            net = s.net_at(m)
+            net = series[m]
             out.append({
                 "month": m,
                 "net": net,
@@ -2480,6 +2609,25 @@ class Backend(QObject):
         st.setValue("window/mode", mode if mode in ("plan", "ledger", "overview") else "plan")
         st.sync()
 
+    # ---- 계획 화면의 큰 카드 높이 (가름대를 끌어 정한 값) ----
+    # 데이터 파일이 아니라 창 상태 파일(`_window.ini`)에 둔다 — 화면 취향이지
+    # 재무 데이터가 아니고, 고쳐도 '저장 안 됨' 이 붙으면 안 된다.
+    @Slot(result=int)
+    def heroHeight(self) -> int:
+        st = QSettings(str(_window_file()), QSettings.Format.IniFormat)
+        try:
+            return int(st.value("plan/heroHeight", -1))
+        except (TypeError, ValueError):
+            return -1
+
+    @Slot(int)
+    def saveHeroHeight(self, h: int) -> None:
+        if h < 100:
+            return
+        st = QSettings(str(_window_file()), QSettings.Format.IniFormat)
+        st.setValue("plan/heroHeight", int(h))
+        st.sync()
+
     # ---- 저장 상태 ----
     AUTOSAVE_MS = 4000               # 마지막 손길 뒤 이만큼 지나면 저장한다
 
@@ -3012,27 +3160,64 @@ class Backend(QObject):
         return [{"value": "", "label": head}] + [
             {"value": c, "label": c} for c in self._ws.ledger.categories()]
 
-    def _ledger_date(self, it: Item | None = None) -> str:
-        """가계부에 넣을 날짜.
-
-        항목에 '매달 며칠' 이 정해져 있으면 그 날, 아니면 오늘. 달을 골라 놨으면
-        그 달의 같은 날이다 (그 달에 없는 날이면 말일로 당겨진다).
-        """
-        today = date.today()
-        day = it.pay_day if (it is not None and it.pay_day > 0) else today.day
+    def _ledger_month_key(self) -> str:
+        """가계부에 넣을 달 ('YYYY-MM'). 가계부에서 달을 골라 놨으면 그 달, 아니면 이번 달."""
         if self._ledger_year and self._ledger_month > 0:
-            return same_day_in(f"{self._ledger_year}-{self._ledger_month:02d}", day)
-        return same_day_in(month_key(today), day)
+            return f"{self._ledger_year}-{self._ledger_month:02d}"
+        return month_key(date.today())
 
-    def _ledger_amount(self, it: Item) -> float:
-        """그 항목이 한 달에 실제로 오고 가는 돈."""
+    @staticmethod
+    def _ym_text(ym: str) -> str:
+        return f"{ym[:4]}년 {int(ym[5:7])}월"
+
+    def _ledger_plan(self, it: Item) -> tuple[float, str, str]:
+        """이 항목을 가계부의 그 달에 넣는다면 (금액, 날짜, 못 넣는 까닭).
+
+        예전에는 금액을 늘 **기준일 달(0개월)** 로 셌고, 일시 수입·지출은
+        **날짜를 안 보고** 총액을 넣었다. 그래서 내년 6월에 시작하는 월급은
+        고른 달이 6월이어도 '오고 가는 돈이 없다' 로 거절됐고, 석 달 뒤에 들어올
+        일시 수입은 이번 달 가계부에 통째로 들어갔다. 이제 **넣을 달** 로 센다.
+        """
+        ym = self._ledger_month_key()
         b = self._plan.basis
+        day = it.pay_day if it.pay_day > 0 else date.today().day
+        when = same_day_in(ym, day)
+
+        # 매달 오고 가는 돈 — 그 날짜가 계획의 몇 개월째인지로 센다
+        m = month_offset(b, parse_date(when))
         if it.category == Category.LOAN:
-            return it.payment_at(0, b)
-        for v in (it.monthly_cost_at(0, b), it.monthly_income_at(0, b), it.once_cost(), it.once_income()):
-            if v > 0:
-                return v
-        return 0.0
+            monthly = it.payment_at(m, b)
+        else:
+            monthly = it.monthly_cost_at(m, b) or it.monthly_income_at(m, b)
+        if monthly > 0:
+            return monthly, when, ""
+
+        # 일시 수입·지출 — 그 달에 실제로 오가는 것만
+        once = it.once_cost() or it.once_income()
+        if once > 0:
+            d = parse_date(it.start_date) if it.date_mode == "once" else None
+            if d is None:                       # 날짜를 안 정한 일시 돈: 고른 달에 넣는다
+                return once, when, ""
+            dk = month_key(d)
+            diff = (int(ym[:4]) * 12 + int(ym[5:7])) - (d.year * 12 + d.month)
+            hit = diff == 0
+            if it.repeats and diff > 0 and diff % it.every == 0:
+                ed = parse_date(it.end_date)
+                hit = ed is None or ym <= month_key(ed)
+            if hit:
+                return once, same_day_in(ym, d.day), ""
+            how = f"{self._ym_text(dk)}부터 {it.every}개월마다" if it.repeats else self._ym_text(dk)
+            return 0.0, "", (f"'{it.name}' 은(는) {how} 오고 가는 돈이라 "
+                             f"{self._ym_text(ym)} 가계부에는 넣지 않았습니다.")
+
+        sd, ed = parse_date(it.start_date), parse_date(it.end_date)
+        if it.uses_dates and sd and month_key(sd) > ym:
+            why = f"'{it.name}' 은(는) {self._ym_text(month_key(sd))}부터라"
+        elif it.uses_dates and ed and month_key(ed) < ym:
+            why = f"'{it.name}' 은(는) {self._ym_text(month_key(ed))}에 끝나서"
+        else:
+            why = f"'{it.name}' 은(는)"
+        return 0.0, "", f"{why} {self._ym_text(ym)}에는 오고 가는 돈이 없습니다."
 
     @Slot(int, result=bool)
     @undoable("계획에서 가져오기")
@@ -3045,12 +3230,11 @@ class Backend(QObject):
         if not cat:
             self.failed.emit(f"'{it.category.value}' 분류는 가계부에 기록할 수 없습니다.")
             return False
-        amount = self._ledger_amount(it)
+        amount, day, why = self._ledger_plan(it)
         if amount <= 0:
-            self.failed.emit(f"'{it.name}' 은(는) 이번 달에 오고 가는 돈이 없습니다.")
+            self.failed.emit(why)
             return False
 
-        day = self._ledger_date(it)
         period = day[:7]
         if self._ws.ledger.has_name(period, it.name):
             self.failed.emit(f"'{it.name}' 은(는) 이미 {period[:4]}년 {int(period[5:7])}월 가계부에 있습니다.")
@@ -3061,25 +3245,30 @@ class Backend(QObject):
             self._ledger_year, self._ledger_month = period[:4], int(period[5:7])
             self._ledger_model.set_period(self.ledgerPeriod)
         self._ledger_touched()
-        self._set_status(f"가계부에 기록: {it.name} {won(amount)}")
+        msg = (f"가계부 {self._ym_text(period)} {int(day[8:10])}일에 기록했습니다"
+               f"  ·  {it.name} {won(amount)}")
+        self._set_status(msg)
+        # 상태 줄은 본 창 아래에만 있다 — 따로 띄운 항목 창에서 누르면 아무
+        # 표시도 없어서 들어갔는지 알 수 없었다. 창마다 알림으로 띄우게 알린다.
+        self.ledgerRecorded.emit(msg)
         return True
 
     @Slot(result=int)
     @undoable("계획에서 가져오기")
     def importPlanToLedger(self) -> int:
         """계획 항목을 한꺼번에 가계부에 기록한다. 이름이 겹치는 것은 건너뛴다."""
-        period = self._ledger_date()[:7]
+        period = self._ledger_month_key()
         added = skipped = 0
         for it in list(self._plan.items):
             cat = self._ledger_cat(it)
-            if not cat or self._ledger_amount(it) <= 0:
+            amount, day, _why = self._ledger_plan(it) if cat else (0.0, "", "")
+            if amount <= 0:
                 continue
             if self._ws.ledger.has_name(period, it.name):
                 skipped += 1
                 continue
             # 항목마다 제 날짜로 (월급 25일, 월세 1일 …)
-            self._ws.ledger.add(Entry(self._ledger_date(it), cat, self._ledger_amount(it),
-                                      it.name, note="계획에서 가져옴"))
+            self._ws.ledger.add(Entry(day, cat, amount, it.name, note="계획에서 가져옴"))
             added += 1
 
         if not added and not skipped:
@@ -3092,8 +3281,10 @@ class Backend(QObject):
             self._ledger_year, self._ledger_month = period[:4], int(period[5:7])
             self._ledger_model.set_period(self.ledgerPeriod)
         self._ledger_touched()
-        self._set_status(f"계획에서 {added}건을 가계부에 기록했습니다."
-                         + (f" ({skipped}건은 이미 있어 건너뜀)" if skipped else ""))
+        msg = (f"계획에서 {added}건을 가계부 {self._ym_text(period)}에 기록했습니다."
+               + (f" ({skipped}건은 이미 있어 건너뜀)" if skipped else ""))
+        self._set_status(msg)
+        self.ledgerRecorded.emit(msg)
         return added
 
     # ---- 여러 건 한꺼번에 ----

@@ -92,6 +92,8 @@ Card {
     property bool detachable: false
     signal detachRequested(real gx, real gy)
 
+    function focusSearch() { searchField.forceActiveFocus(); searchField.selectAll() }
+
     function openAdd() { itemDialog.openForAdd() }
     function openEdit(row) {
         var m = backend.items, idx = m.index(row, 0)
@@ -118,7 +120,10 @@ Card {
         onAccepted: backend.removeItem(deleteDialog.row)
     }
     title: "항목 목록  (" + backend.itemCount + "개"
-           + (backend.offCount > 0 ? ", " + backend.offCount + "개 꺼짐" : "") + ")"
+           + (backend.offCount > 0 ? ", " + backend.offCount + "개 꺼짐" : "")
+           // 거르고 있을 때만 — 평소에는 itemCount 와 같은 수라 적을 까닭이 없다
+           + (backend.itemQuery !== "" ? "  ·  " + backend.visibleItemCount + "개 보임" : "")
+           + ")"
     ColumnLayout {
         anchors.fill: parent
         spacing: 6
@@ -187,6 +192,59 @@ Card {
                 ToolTip.visible: gripHover.hovered && !dragOut.active
                 ToolTip.delay: 400
                 ToolTip.text: "끌어서 목록만 제 창으로 떼어 냅니다 (Ctrl+Shift+1)"
+            }
+
+            // 검색. 무엇을 뒤질지 **칸 앞에서** 고른다 (전체 / 이름 / 분류).
+            //
+            // 장(章)과 같은 성격이다 — **보기만 거르고 계산은 전부 센다.** 검색
+            // 중에도 순 자본·요약·그래프는 모든 항목을 세므로 숫자가 안 변하는
+            // 것이 맞다. 분류 머리줄의 `합계`·`N개` 만 걸러진 것을 센다.
+            Row {
+                spacing: 4
+                ComboBox {
+                    id: scopeBox
+                    objectName: "itemScopeBox"
+                    anchors.verticalCenter: parent.verticalCenter
+                    model: backend.itemScopeNames
+                    currentIndex: backend.itemScope
+                    onActivated: (index) => backend.itemScope = index
+                    // ComboBox 는 고를 때 제 `currentIndex` 를 **직접** 적어서
+                    // 위의 묶음을 끊어 버린다. 그러면 떼어 낸 창의 고르개가 따라
+                    // 오지 않아 두 창이 서로 다른 범위를 보게 된다 — 다시 맞춘다.
+                    Connections {
+                        target: backend
+                        function onItemFilterChanged() { scopeBox.currentIndex = backend.itemScope }
+                    }
+                    implicitWidth: 88
+                    implicitHeight: 32
+                    font.pixelSize: 12
+                    ToolTip.visible: hovered; ToolTip.delay: 500
+                    ToolTip.text: "무엇을 뒤질까요 — 전체(이름+분류) · 이름 · 분류"
+                }
+                TextField {
+                    id: searchField
+                    objectName: "itemSearchField"
+                    anchors.verticalCenter: parent.verticalCenter
+                    placeholderText: "검색"
+                    // 한쪽으로만 흐르는 묶음이다 — 치면 backend 로 가고, backend 가
+                    // 바뀌면 칸이 따라온다. 칸에 직접 글자를 꽂지 않는다 (꽂으면
+                    // 묶음이 끊겨 두 창의 칸이 따로 놀기 시작한다).
+                    text: backend.itemQuery
+                    onTextEdited: backend.itemQuery = text
+                    implicitWidth: 148
+                    implicitHeight: 32
+                    font.pixelSize: 12
+                    Keys.onEscapePressed: { backend.clearItemQuery(); searchField.focus = false }
+                }
+                Button {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: backend.itemQuery !== ""
+                    text: "✕"
+                    flat: true; implicitWidth: 28; leftPadding: 0; rightPadding: 0
+                    onClicked: backend.clearItemQuery()
+                    ToolTip.visible: hovered; ToolTip.delay: 400
+                    ToolTip.text: "검색 지우기 (Esc)"
+                }
             }
 
             // 짝(이름 + 스위치)은 Row 로 묶어 둔다 — 줄이 접혀도 따로 떨어지지 않게
@@ -331,8 +389,11 @@ Card {
                 id: secHeader
                 required property string section
                 readonly property bool grouped: backend.groupByCategory
-                // backend.net / groupsChanged 참조로 값이 바뀔 때마다 다시 계산
-                property var info: (backend.net, backend.itemCount, backend.groupSummary(section))
+                // 참조해 둔 것이 바뀔 때마다 다시 센다. **검색어와 장도 넣어야
+                // 한다** — 합계가 '보이는 것' 만 세게 되었으므로, 거르개가 바뀌면
+                // 머리줄도 같이 바뀌어야 한다.
+                property var info: (backend.net, backend.itemCount, backend.itemQuery,
+                                    backend.activePage, backend.groupSummary(section))
                 property bool collapsed: (backend.groupByCategory, backend.isGroupCollapsed(info.catIndex))
                 Connections {
                     target: backend
@@ -534,7 +595,12 @@ Card {
                     }
                     Rectangle {
                         // 칩은 글자만큼만 (창이 좁아도 금액 칸을 덜 빼앗는다)
+                        // fillWidth 가 없으면 Qt 는 이 칸을 preferredWidth 로 **고정**하고
+                        // minimumWidth 를 안 본다 — 좁은 창에서 ✕ 가 밀려나던 까닭.
+                        // 그래서 채우게 두고 maximumWidth 로 원래 폭을 넘지 않게 막는다.
+                        Layout.fillWidth: true
                         Layout.preferredWidth: Math.min(104, catText.implicitWidth + 18)
+                        Layout.maximumWidth: Math.min(104, catText.implicitWidth + 18)
                         Layout.minimumWidth: 48
                         height: 22; radius: 11
                         color: Theme.accentSoft
@@ -550,8 +616,10 @@ Card {
                     }
                     Text {
                         text: rowItem.amountText; color: Theme.text; font.pixelSize: 14
+                        Layout.fillWidth: true
                         Layout.preferredWidth: 120
                         Layout.minimumWidth: 92
+                        Layout.maximumWidth: 120
                         horizontalAlignment: Text.AlignRight
                         elide: Text.ElideLeft          // 금액은 뒷자리가 중요하다
                     }
@@ -560,16 +628,20 @@ Card {
                         // 좁으면 접는다 (줄 아래 작은 글씨에도 있다).
                         // 미래 보기를 켜면 그 두 칸에 자리를 내준다.
                         visible: rowItem.roomy && !pane.futureOpen
+                        Layout.fillWidth: true
                         Layout.preferredWidth: 60
                         Layout.minimumWidth: 34
+                        Layout.maximumWidth: 60
                         horizontalAlignment: Text.AlignRight
                         elide: Text.ElideRight
                     }
                     Text {
                         text: rowItem.monthlyText
                         font.pixelSize: 13
+                        Layout.fillWidth: true
                         Layout.preferredWidth: 150
                         Layout.minimumWidth: 70
+                        Layout.maximumWidth: 150
                         horizontalAlignment: Text.AlignRight
                         elide: Text.ElideLeft
                         color: rowItem.monthlyKind === "income" ? Theme.green
@@ -589,8 +661,10 @@ Card {
                             var f = pane.futureAt(rowItem.sourceRow)
                             return (f && f.off) ? 0.45 : 1
                         }
+                        Layout.fillWidth: true
                         Layout.preferredWidth: 120
                         Layout.minimumWidth: 80
+                        Layout.maximumWidth: 120
                         horizontalAlignment: Text.AlignRight
                         elide: Text.ElideLeft
                     }
@@ -609,8 +683,10 @@ Card {
                                  : f.tone === "minus" ? Theme.red
                                  : f.tone === "warn" ? Theme.yellow : Theme.textDim
                         }
+                        Layout.fillWidth: true
                         Layout.preferredWidth: 104
                         Layout.minimumWidth: 60
+                        Layout.maximumWidth: 104
                         horizontalAlignment: Text.AlignRight
                         elide: Text.ElideRight
                     }

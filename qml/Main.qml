@@ -21,9 +21,15 @@ ApplicationWindow {
     // 어느 길로 들어와도 (탭·단축키·저장해 둔 화면) 그때 만들어진다
     onModeChanged: if (win.mode === "overview") win.overviewReady = true
 
-    // 왼쪽 사이드바를 세울 자리가 있는가. 좁으면 접고, 그때는 상단 바의
-    // 전환 단추가 대신 선다 (화면을 못 바꾸게 되면 안 되므로).
-    readonly property bool sideBarShown: win.width >= 900
+    // 계획 화면 큰 카드의 높이 — 가름대(`heroSplitter`)로 바꾼다.
+    // 처음 한 번 지난번 값을 읽고, 그 뒤로는 끌 때마다 대입한다.
+    readonly property int heroDefault: 360
+    readonly property int heroMin: 240
+    property real heroHeight: heroDefault      // 지난번 값은 아래 onCompleted 에서
+
+    // 이름·화면 전환·시나리오는 위 한 줄(`TopBar`)이 **늘** 맡는다. 예전에는
+    // 창이 좁으면 사이드바가 접히고 본문 위쪽에 같은 것들이 다시 섰는데,
+    // 그 줄들은 걷어 냈다 (그 줄들을 숨기던 참/거짓 값도 함께 없앴다).
 
     // 미래 보기를 켜 두었는가. 이제 칸을 따로 세우지 않고 목록의 줄에
     // '그때 금액 · 달라지는 만큼' 두 칸이 더해진다.
@@ -210,6 +216,9 @@ ApplicationWindow {
     // 지난번 창 크기·위치·화면을 그대로 띄운다.
     // 모니터를 바꿨을 수도 있으니 화면 밖으로 나가면 가운데로 되돌린다.
     Component.onCompleted: {
+        // 큰 카드 높이도 먼저 — 아래에서 일찍 빠져나가도 들어가야 한다
+        var heroH = backend.heroHeight()
+        if (heroH >= win.heroMin) win.heroHeight = heroH
         // 색 먼저 — 창 상태가 없어서 아래에서 일찍 빠져나가도 색은 들어가야 한다
         var look = backend.appearance()
         if (look.mode)
@@ -295,10 +304,20 @@ ApplicationWindow {
             else if (win.mode === "plan") win.itemPane().openAdd()
         }
     }
-    // 가계부 검색칸으로 (다른 화면이면 가계부로 넘어가면서)
+    // 보고 있는 화면의 검색칸으로. 계획이면 항목 목록, 가계부면 가계부 —
+    // Ctrl+N('새로 추가') 이 이미 이렇게 갈라져 있어 같은 몸짓으로 맞춘다.
     Shortcut {
         sequences: ["Ctrl+F"]
-        onActivated: { win.showLedger(); win.ledgerPane().focusSearch() }
+        onActivated: {
+            if (win.mode === "ledger") { win.showLedger(); win.ledgerPane().focusSearch() }
+            else {
+                // 목록을 떼어 냈으면 그 창을 앞으로 — 안 그러면 안 보이는 창의
+                // 칸에 글자가 들어간다
+                if (win.itemsPopped) win.focusItemWindow()
+                else win.mode = "plan"
+                win.itemPane().focusSearch()
+            }
+        }
     }
     Shortcut { sequences: ["Ctrl+1"]; onActivated: win.mode = "plan" }
     Shortcut { sequences: ["Ctrl+2"]; onActivated: win.showLedger() }
@@ -387,6 +406,7 @@ ApplicationWindow {
         function onLoaded(path) { toast.show("불러왔습니다  ·  " + path, "info") }
         function onExported(path) { toast.show("엑셀로 내보냈습니다  ·  " + path, "ok") }
         function onFailed(msg) { toast.show(msg, "error") }
+        function onLedgerRecorded(msg) { toast.show(msg, "ok") }
     }
 
     FileDialog {
@@ -429,8 +449,41 @@ ApplicationWindow {
         }
     }
 
+    // 큰 카드에서 '기간별 추이' 가 몇 번째 장인가 (0 부터)
+    readonly property int chartSlide: 5
+
+    // 그래프는 큰 카드의 한 장이라 닫혀 있으면 `grabToImage` 가 뜰 것이 없다.
+    // 잠깐 그 장을 펴고, 한 번 그려진 뒤(타이머) 뜨고, 보던 장으로 되돌린다.
+    Timer {
+        id: chartGrabTimer
+        interval: 80
+        property string path: ""
+        property var done: null
+        property int back: -1
+        onTriggered: {
+            var b = back, cb = done
+            back = -1
+            win.grabChartNow(path, function (ok, p) {
+                if (b >= 0) heroDash.slide = b
+                cb(ok, p)
+            })
+        }
+    }
+
     // 그래프 카드를 그림 파일로 뜬다. 계획 화면이 아니면 그래프 없이 넘어간다.
     function grabChart(path, done) {
+        if (win.mode !== "plan") {
+            done(false, path)
+            return
+        }
+        chartGrabTimer.back = heroDash.slide !== win.chartSlide ? heroDash.slide : -1
+        heroDash.slide = win.chartSlide
+        chartGrabTimer.path = path
+        chartGrabTimer.done = done
+        chartGrabTimer.restart()
+    }
+
+    function grabChartNow(path, done) {
         var card = win.mode === "plan" ? chartCard : null
         if (!card || card.width <= 0) {
             done(false, path)
@@ -507,32 +560,44 @@ ApplicationWindow {
         onAccepted: backend.clearItems()
     }
 
-    // 왼쪽 사이드바 + 본문. 시안('모아')처럼 화면 전환과 시나리오를 세로로 세운다.
-    RowLayout {
+    // 맨 위 한 줄 + 본문. 스티치 시안('대시보드형')처럼 **사이드바를 없애고**
+    // 화면 전환·시나리오·파일 아이콘을 위 한 줄에 모은다.
+    ColumnLayout {
         anchors.fill: parent
         spacing: 0
 
-        SideBar {
-            id: sideBar
-            objectName: "sideBar"
-            visible: win.sideBarShown
-            Layout.fillHeight: true
-            Layout.preferredWidth: 230
-            Layout.minimumWidth: 230
-            Layout.maximumWidth: 230
+        TopBar {
+            id: topBar
+            objectName: "topBar"
+            Layout.fillWidth: true
+            Layout.preferredHeight: 64
             mode: win.mode
             ledgerPopped: win.ledgerPopped
             itemsPopped: win.itemsPopped
-            onItemsPopRequested: win.toggleItemWindow()
             onModePicked: (m) => {
                 if (m === "ledger") win.showLedger()
                 else win.mode = m
             }
+            onItemsPopRequested: win.toggleItemWindow()
             onLedgerPopRequested: win.toggleLedgerWindow()
             onRenameRequested: (i, n) => renameDialog.openFor(i, n)
+            onRemoveScenarioRequested: removeScenarioDialog.open()
             onSettingsRequested: themeDialog.start()
+            onUndoRequested: backend.undo()
+            onRedoRequested: backend.redo()
+            onSaveRequested: backend.save()
+            onSaveAsRequested: saveDialog.open()
+            onOpenRequested: openDialog.open()
+            onImportRequested: {
+                if (win.mode === "ledger") importDialog.start()
+                else planImportDialog.start()
+            }
+            onExcelRequested: excelDialog.open()
+            onPngRequested: pngDialog.open()
+            onPdfRequested: pdfDialog.open()
+            onSampleRequested: backend.loadSample()
+            onClearRequested: clearDialog.open()
         }
-
         ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
@@ -552,111 +617,16 @@ ApplicationWindow {
                 anchors.fill: parent
                 spacing: 10
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-                    // 사이드바가 서면 이름·전환 단추는 거기 있으므로 여기선 숨긴다
-                    Text {
-                        text: "자본금 계산기"; color: Theme.text; font.pixelSize: 20; font.bold: true
-                        visible: !win.sideBarShown
-                    }
-                    Text {
-                        text: "v" + backend.version
-                        color: Theme.textDim; font.pixelSize: 11
-                        visible: !win.sideBarShown
-                        Layout.alignment: Qt.AlignBottom
-                        Layout.bottomMargin: 3
-                        ToolTip.visible: verHover.hovered; ToolTip.delay: 500
-                        ToolTip.text: "무엇이 바뀌었는지는 CHANGELOG.md 에 적혀 있습니다"
-                        HoverHandler { id: verHover }
-                    }
-
-                    // 계획 / 가계부 전환 (사이드바가 접혔을 때만 — 좁은 창)
-                    Row {
-                        visible: !win.sideBarShown
-                        spacing: 0
-                        leftPadding: 12
-                        Repeater {
-                            model: [{ m: "plan", t: "계획" }, { m: "ledger", t: "가계부" },
-                                    { m: "overview", t: "한눈에" }]
-                            delegate: Rectangle {
-                                required property var modelData
-                                // 따로 띄워 둔 가계부는 본 창의 '화면' 이 아니지만,
-                                // 켜져 있다는 것은 보여 줘야 한다 (⧉ 를 붙인다)
-                                readonly property bool popped: modelData.m === "ledger" && win.ledgerPopped
-                                readonly property bool on: win.mode === modelData.m || popped
-                                width: 72; height: 32
-                                radius: 8
-                                color: on ? (popped ? Theme.accentSoft : Theme.accent)
-                                          : (tabHover.hovered ? Theme.rowHover : "transparent")
-                                border.color: on ? Theme.accent : Theme.cardBorder
-                                Behavior on color { ColorAnimation { duration: Theme.fast } }
-                                HoverHandler { id: tabHover }
-                                TapHandler {
-                                    onTapped: {
-                                        if (modelData.m === "ledger") win.showLedger()
-                                        else win.mode = modelData.m
-                                    }
-                                }
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: modelData.t + (parent.popped ? " ⧉" : "")
-                                    color: parent.popped ? Theme.text
-                                         : (parent.on ? Theme.card : Theme.textDim)
-                                    font.pixelSize: 13
-                                    font.bold: parent.on
-                                }
-                                ToolTip.visible: tabHover.hovered && popped
-                                ToolTip.text: "가계부는 따로 띄운 창에 있습니다 (눌러 그 창으로)"
-                            }
-                        }
-                    }
-
-                    Button {
-                        objectName: "ledgerWindowButton"
-                        text: win.ledgerPopped ? "가계부 본 창으로" : "가계부 따로 띄우기"
-                        visible: !win.sideBarShown
-                        flat: true; leftPadding: 10; rightPadding: 10
-                        Material.foreground: win.ledgerPopped ? Theme.accent : Theme.textDim
-                        onClicked: win.toggleLedgerWindow()
-                        ToolTip.visible: hovered; ToolTip.delay: 500
-                        ToolTip.text: win.ledgerPopped
-                            ? "가계부를 본 창 안으로 다시 넣습니다 (Ctrl+Shift+2)"
-                            : "가계부만 다른 창으로 떼어 냅니다 — 계획과 나란히 놓고 볼 때 (Ctrl+Shift+2)"
-                    }
-                }
-
                 // 단추 줄. Flow 라서 창이 좁아지면 **다음 줄로 내려간다** —
                 // RowLayout 이던 때는 줄바꿈이 없어 오른쪽 단추가 창 밖으로 밀려 잘렸다.
                 Flow {
                     objectName: "toolbarFlow"
                     Layout.fillWidth: true
                     spacing: 4
-                    Button {
-                        text: "＋ 항목 추가"; highlighted: true
-                        visible: win.mode === "plan"
-                        onClicked: win.itemPane().openAdd()
-                    }
-                    Button {
-                        objectName: "undoButton"
-                        text: "되돌리기"; flat: true; leftPadding: 10; rightPadding: 10
-                        enabled: backend.canUndo
-                        onClicked: backend.undo()
-                        ToolTip.visible: hovered; ToolTip.delay: 500
-                        ToolTip.text: backend.canUndo
-                                      ? "되돌리기 (Ctrl+Z)
-방금 한 일: " + backend.undoLabel
-                                      : "되돌릴 것이 없습니다"
-                    }
-                    Button {
-                        objectName: "redoButton"
-                        text: "다시"; flat: true; leftPadding: 10; rightPadding: 10
-                        visible: backend.canRedo
-                        onClicked: backend.redo()
-                        ToolTip.visible: hovered; ToolTip.delay: 500
-                        ToolTip.text: "다시 실행 (Ctrl+Shift+Z)
-" + backend.redoLabel
-                    }
+                    // 되돌리기·다시·저장·다른 이름·불러오기·가져오기는 **위 한 줄**
+                    // (`TopBar.qml`) 로 올라갔다. 내보내기·설정·예시 데이터·전체
+                    // 삭제는 그 줄 오른쪽 `⋯` 메뉴 안에 있다. 시안이 그렇게 그려
+                    // 두었고, 여기 두면 같은 단추가 두 군데 서게 된다.
                     Text {
                         objectName: "saveState"
                         text: backend.dirty ? "● 저장 안 됨"
@@ -667,7 +637,7 @@ ApplicationWindow {
                         font.pixelSize: 11
                         height: 40                     // 단추들과 줄을 맞춘다
                         verticalAlignment: Text.AlignVCenter
-                        leftPadding: 6; rightPadding: 6
+                        leftPadding: 6; rightPadding: 10
                         ToolTip.visible: saveStateHover.hovered
                         ToolTip.text: backend.autosaveOn
                                       ? "고치고 몇 초 지나면 저절로 저장합니다 (" + backend.dataPath + ")"
@@ -675,130 +645,9 @@ ApplicationWindow {
                         HoverHandler { id: saveStateHover }
                     }
                     Button {
-                        objectName: "saveButton"
-                        text: backend.dirty ? "저장 ●" : "저장"
-                        flat: true; leftPadding: 10; rightPadding: 10
-                        Material.foreground: backend.dirty ? Theme.yellow : Theme.text
-                        onClicked: backend.save()
-                        ToolTip.visible: hovered; ToolTip.delay: 500
-                        ToolTip.text: "현재 파일에 저장 (Ctrl+S):\n" + backend.dataPath
-                    }
-                    Button {
-                        text: "다른 이름으로"; flat: true; leftPadding: 10; rightPadding: 10
-                        onClicked: saveDialog.open()
-                        ToolTip.visible: hovered; ToolTip.delay: 500; ToolTip.text: "원하는 위치와 이름으로 저장"
-                    }
-                    Button {
-                        text: "불러오기"; flat: true; leftPadding: 10; rightPadding: 10
-                        onClicked: openDialog.open()
-                        ToolTip.visible: hovered; ToolTip.delay: 500; ToolTip.text: "JSON 파일 선택해서 불러오기"
-                    }
-                    Button {
-                        objectName: "planImportButton"
-                        text: "가져오기"; flat: true; leftPadding: 10; rightPadding: 10
-                        visible: win.mode !== "ledger"
-                        onClicked: planImportDialog.start()
-                        ToolTip.visible: hovered; ToolTip.delay: 500
-                        ToolTip.text: "엑셀·CSV·메모장에 적어 둔 항목을 계획으로 읽어 옵니다 (Ctrl+I)"
-                    }
-                    Button {
-                        text: "엑셀"; flat: true; leftPadding: 10; rightPadding: 10
-                        Material.foreground: Theme.green
-                        onClicked: excelDialog.open()
-                        ToolTip.visible: hovered; ToolTip.delay: 500; ToolTip.text: "요약·항목·월별 추이·비중을 .xlsx 로 내보내기"
-                    }
-                    Button {
-                        objectName: "pngButton"
-                        text: "그림"; flat: true; leftPadding: 10; rightPadding: 10
-                        Material.foreground: Theme.green
+                        text: "＋ 항목 추가"; highlighted: true
                         visible: win.mode === "plan"
-                        onClicked: pngDialog.open()
-                        ToolTip.visible: hovered; ToolTip.delay: 500
-                        ToolTip.text: "순 자본 추이 그래프를 PNG 그림으로 저장합니다 (화면의 두 배 크기)"
-                    }
-                    Button {
-                        objectName: "pdfButton"
-                        text: "PDF"; flat: true; leftPadding: 10; rightPadding: 10
-                        Material.foreground: Theme.green
-                        onClicked: pdfDialog.open()
-                        ToolTip.visible: hovered; ToolTip.delay: 500
-                        ToolTip.text: "요약·목표·그래프·항목을 A4 한 장으로 저장합니다"
-                    }
-                    Button { text: "예시 데이터"; flat: true; leftPadding: 10; rightPadding: 10; onClicked: backend.loadSample() }
-                    Button { text: "전체 삭제"; flat: true; leftPadding: 10; rightPadding: 10; Material.foreground: Theme.red; onClicked: clearDialog.open() }
-                    Button {
-                        objectName: "themeButton"
-                        // 사이드바가 접혔을 때만 — 평소에는 사이드바 아래 '설정' 이 연다
-                        visible: !win.sideBarShown
-                        text: "모양"; flat: true; leftPadding: 10; rightPadding: 10
-                        onClicked: themeDialog.start()
-                        ToolTip.visible: hovered; ToolTip.delay: 500
-                        ToolTip.text: "바탕색을 고릅니다 (이 PC 에만 저장됩니다)"
-                    }
-                }
-
-                // 시나리오 탭: 클릭 = 전환, 더블클릭 = 이름 변경
-                // 여기도 Flow — 시나리오가 늘어나면 단추가 창 밖으로 밀려 나간다
-                Flow {
-                    Layout.fillWidth: true
-                    // 시나리오도 사이드바로 옮겼다 (좁을 때만 여기 선다)
-                    visible: win.mode === "plan" && !win.sideBarShown
-                    spacing: 6
-                    Text { text: "시나리오"; color: Theme.textDim; font.pixelSize: 12; rightPadding: 4 }
-                    Repeater {
-                        model: backend.scenarioNames
-                        delegate: Rectangle {
-                            required property int index
-                            required property string modelData
-                            readonly property bool on: backend.activeScenario === index
-                            width: tabRow.implicitWidth + 24; height: 30; radius: 15
-                            color: on ? Theme.accentSoft : (tabHover.hovered ? Theme.rowHover : "transparent")
-                            border.color: on ? Theme.scenarioColor(index) : Theme.cardBorder
-                            border.width: on ? 1.5 : 1
-                            Behavior on color { ColorAnimation { duration: Theme.fast } }
-                            Behavior on border.color { ColorAnimation { duration: Theme.fast } }
-                            Row {
-                                id: tabRow
-                                anchors.centerIn: parent
-                                spacing: 7
-                                Rectangle { width: 9; height: 9; radius: 5; color: Theme.scenarioColor(index); anchors.verticalCenter: parent.verticalCenter }
-                                Text { text: modelData; color: on ? Theme.text : Theme.textDim; font.pixelSize: 12; font.bold: on }
-                            }
-                            HoverHandler { id: tabHover }
-                            TapHandler {
-                                onTapped: backend.activeScenario = index
-                                onDoubleTapped: renameDialog.openFor(index, modelData)
-                            }
-                            ToolTip.visible: tabHover.hovered; ToolTip.delay: 600
-                            ToolTip.text: "클릭: 전환  ·  더블클릭: 이름 변경"
-                        }
-                    }
-                    Button {
-                        text: "＋ 시나리오"; flat: true; leftPadding: 10; rightPadding: 10
-                        onClicked: backend.addScenario()
-                        ToolTip.visible: hovered; ToolTip.delay: 500; ToolTip.text: "빈 시나리오 추가 (기간·목표·기준일은 현재 것을 이어받음)"
-                    }
-                    Button {
-                        text: "복제"; flat: true; leftPadding: 10; rightPadding: 10
-                        onClicked: backend.duplicateScenario()
-                        ToolTip.visible: hovered; ToolTip.delay: 500; ToolTip.text: "현재 시나리오를 항목까지 통째로 복사"
-                    }
-                    Button {
-                        text: "이름"; flat: true; leftPadding: 10; rightPadding: 10
-                        onClicked: renameDialog.openFor(backend.activeScenario, backend.scenarioNames[backend.activeScenario])
-                    }
-                    Button {
-                        text: "시나리오 삭제"; flat: true; leftPadding: 10; rightPadding: 10
-                        Material.foreground: Theme.red
-                        enabled: backend.scenarioCount > 1
-                        onClicked: removeScenarioDialog.open()
-                    }
-                    Text {
-                        visible: backend.scenarioCount > 1
-                        text: "그래프에서 다른 시나리오는 점선으로 겹쳐 보입니다"
-                        color: Theme.textDim; font.pixelSize: 11
-                        height: 30; verticalAlignment: Text.AlignVCenter
-                        leftPadding: 8
+                        onClicked: win.itemPane().openAdd()
                     }
                 }
 
@@ -856,256 +705,87 @@ ApplicationWindow {
         }
 
         // ───────────── 본문 (계획)
-        // ───────────── 맨 위 큰 숫자 (짙은 초록 카드 + 숫자 카드 셋)
-        // 높이를 '필요한 만큼' 으로 못 박는다. 안 그러면 ColumnLayout 이 남는
-        // 자리를 여기에도 나눠 주어 **목록이 두 줄만 보였다.**
-        HeroSummary {
-            id: heroSummary
+        // ───────────── 현금 부족 경고
+        Card {
+            id: warnCard
+            readonly property var sf: backend.shortfall
+            visible: sf.has && win.mode === "plan"
             Layout.fillWidth: true
-            Layout.fillHeight: false
-            Layout.preferredHeight: implicitHeight
-            visible: win.mode === "plan"
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            // 남는 세로 자리는 전부 목록 줄이 갖는다
-            Layout.minimumHeight: 260
-            visible: win.mode === "plan"
-            spacing: 12
-
-            // 왼쪽: 항목 리스트 (따로 띄웠으면 여기엔 안내만 둔다)
-            ItemListPane {
-                id: itemListPane
-                objectName: "itemListPane"
-                visible: !win.itemsPopped
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                futureOpen: win.futureOpen
-                onFutureToggled: (on) => win.futureOpen = on
-                detachable: true
-                onDetachRequested: (gx, gy) => win.popItemsOut(gx, gy)
-            }
-
-            Card {
-                visible: win.itemsPopped
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                title: "항목 목록"
-                ColumnLayout {
-                    anchors.fill: parent
-                    spacing: 10
-                    Item { Layout.fillHeight: true }
-                    Text {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: "항목 목록은 따로 띄운 창에 있습니다."
-                        color: Theme.textDim; font.pixelSize: 13
-                    }
-                    Button {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: "그 창으로 가기"
-                        flat: true
-                        onClicked: win.focusItemWindow()
-                    }
-                    Button {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: "본 창으로 되돌리기"
-                        highlighted: true
-                        onClicked: win.popItemsIn()
-                    }
-                    Item { Layout.fillHeight: true }
-                }
-            }
-
-            // 오른쪽: 요약 + 목표 + 그래프 (세로 스크롤)
-            Flickable {
-                id: rightFlick
-                Layout.fillHeight: true
-                Layout.fillWidth: false
-                Layout.preferredWidth: 430
-                Layout.minimumWidth: 400
-                Layout.maximumWidth: 480
-                clip: true
-                contentWidth: width
-                contentHeight: rightCol.implicitHeight
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar {
-                    policy: ScrollBar.AsNeeded
-                    visible: rightFlick.contentHeight > rightFlick.height
-                    contentItem: Rectangle { implicitWidth: 6; radius: 3; color: Theme.accentSoft }
-                }
+            Layout.preferredHeight: visible ? warnCol.implicitHeight + Theme.pad * 2 + 30 : 0
+            title: "⚠  현금 부족 경고"
+            border.color: Theme.red
 
             ColumnLayout {
-                id: rightCol
-                width: rightFlick.width - (rightFlick.contentHeight > rightFlick.height ? 10 : 0)
-                spacing: 12
+                id: warnCol
+                anchors.fill: parent
+                spacing: 6
 
-                Card {
+                Text {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: summaryCol.implicitHeight + Theme.pad * 2 + 30
-                    title: "요약"
-                    ColumnLayout {
-                        id: summaryCol
-                        anchors.fill: parent
-                        spacing: 6
-                        StatRow { label: "보유 자금 (지금)"; value: backend.capital; valueColor: Theme.green }
-                        // 보증금을 자산으로 보면 보유 자금에 그 돈이 들어 있다.
-                        // 그게 다 현금인 줄 알면 계획을 잘못 세우므로 갈라 적는다.
-                        Text {
-                            visible: backend.tiedCapital > 0
-                            text: "쓸 수 있는 돈 " + backend.won(backend.capital - backend.tiedCapital)
-                                  + "  ·  보증금에 묶인 돈 " + backend.won(backend.tiedCapital)
-                            color: Theme.textDim; font.pixelSize: 11
-                            wrapMode: Text.Wrap
-                            Layout.fillWidth: true; Layout.preferredWidth: 1
-                        }
-                        // 적금은 매달 '월 지출' 로 빠져나가지만 그만큼 통장에 쌓인다.
-                        // 그 쌓인 돈이 어디로 갔는지 보이지 않아 숫자가 안 맞아 보였다.
-                        StatRow {
-                            label: backend.months + "개월 후 보유 자금"
-                            value: backend.capitalAtEnd; valueColor: Theme.green
-                            visible: Math.round(backend.capitalGrowth) !== 0
-                        }
-                        Text {
-                            visible: Math.round(backend.capitalGrowth) !== 0
-                            text: "적금 적립 · 예금 이자 · 대출 원금이 더해져 "
-                                  + (backend.capitalGrowth >= 0 ? "+" : "-")
-                                  + backend.won(Math.abs(backend.capitalGrowth))
-                            color: Theme.textDim; font.pixelSize: 11
-                            wrapMode: Text.Wrap
-                            Layout.fillWidth: true; Layout.preferredWidth: 1
-                        }
-                        StatRow {
-                            label: "일시 지출"; value: backend.onceCost; prefix: "-"; valueColor: Theme.red
-                            visible: backend.onceCost > 0
-                        }
-                        StatRow {
-                            label: "일시 수입"; value: backend.onceIncome; prefix: "+"; valueColor: Theme.green
-                            visible: backend.onceIncome > 0
-                        }
-                        // 월 수지는 기간 전체를 반영한다 (기간 중에 시작하는 이자·월세도 센다)
-                        StatRow {
-                            label: backend.monthlyVaries ? "월 지출 (평균)" : "월 지출"
-                            value: backend.avgMonthlyCost; prefix: "-"; valueColor: Theme.red
-                        }
-                        StatRow {
-                            label: backend.monthlyVaries ? "월 수입 (평균)" : "월 수입"
-                            value: backend.avgMonthlyIncome; prefix: "+"; valueColor: Theme.green
-                        }
-                        StatRow {
-                            label: backend.monthlyVaries ? "월 순수입 (평균)" : "월 순수입"
-                            value: backend.avgMonthlyNet
-                            valueColor: backend.avgMonthlyNet >= 0 ? Theme.green : Theme.red
-                        }
-                        // 기간 중에 달라지면 시작과 끝을 같이 보여 준다
-                        Text {
-                            visible: backend.monthlyVaries && backend.months > 0
-                            text: "지금 " + (backend.monthlyNet >= 0 ? "+" : "-") + backend.won(Math.abs(backend.monthlyNet))
-                                  + "  →  " + backend.months + "개월째 "
-                                  + (backend.lastMonthlyNet >= 0 ? "+" : "-") + backend.won(Math.abs(backend.lastMonthlyNet))
-                            color: Theme.textDim; font.pixelSize: 11
-                            wrapMode: Text.Wrap
-                            Layout.fillWidth: true; Layout.preferredWidth: 1
-                        }
-                        Rectangle { Layout.fillWidth: true; height: 1; color: Theme.cardBorder; Layout.topMargin: 4; Layout.bottomMargin: 4 }
-                        StatRow { label: backend.months + "개월 필요 자금"; value: backend.required; prefix: "-"; valueColor: Theme.red }
-                        StatRow { label: backend.months + "개월 수입"; value: backend.periodIncome; prefix: "+"; valueColor: Theme.green }
-                        Rectangle { Layout.fillWidth: true; height: 1; color: Theme.cardBorder; Layout.topMargin: 4; Layout.bottomMargin: 4 }
-                        StatRow { label: backend.months + "개월 후 순 자본"; value: backend.net; emphasis: true; valueColor: backend.net >= 0 ? Theme.green : Theme.red }
-
-                        // ── 물가: 그 돈이 지금 돈으로 얼마인지 ──
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.topMargin: 4
-                            spacing: 6
-                            Text { text: "물가"; color: Theme.textDim; font.pixelSize: 12 }
-                            TextField {
-                                id: inflationField
-                                objectName: "inflationField"
-                                Layout.preferredWidth: 64
-                                horizontalAlignment: Text.AlignRight
-                                placeholderText: "0.0"
-                                text: backend.inflation > 0 ? String(backend.inflation) : ""
-                                inputMethodHints: Qt.ImhFormattedNumbersOnly
-                                Timer {
-                                    id: inflationTimer
-                                    interval: 300
-                                    onTriggered: backend.inflation = parseFloat(inflationField.text) || 0
-                                }
-                                onTextEdited: inflationTimer.restart()
-                                onEditingFinished: {
-                                    inflationTimer.stop()
-                                    backend.inflation = parseFloat(text) || 0
-                                }
-                                ToolTip.visible: hovered; ToolTip.delay: 600
-                                ToolTip.text: "연 물가 상승률. 넣으면 기간 끝의 돈이 지금 돈으로 얼마인지 보여 줍니다"
-                            }
-                            Text { text: "%"; color: Theme.textDim; font.pixelSize: 12 }
-                            Item { Layout.fillWidth: true }
-                            Text {
-                                visible: backend.inflation > 0
-                                text: "지금 돈으로 " + backend.won(backend.netReal)
-                                color: Theme.textDim; font.pixelSize: 12
-                            }
-                        }
-                        Text {
-                            visible: backend.inflation > 0 && backend.target > 0
-                            Layout.fillWidth: true
-                            text: "목표 " + backend.won(backend.target) + " 는 "
-                                  + backend.months + "개월 뒤 지금 돈 " + backend.won(backend.targetReal) + " 만큼입니다."
-                            color: Theme.textDim; font.pixelSize: 11; wrapMode: Text.Wrap
-                        }
-                    }
+                    wrapMode: Text.Wrap
+                    text: warnCard.sf.dateText + " (" + warnCard.sf.month + "개월 뒤) 부터 쓸 수 있는 돈이 마이너스입니다"
+                    color: Theme.red; font.pixelSize: 14; font.bold: true
                 }
-
-                // ───────────── 현금 부족 경고
-                Card {
-                    id: warnCard
-                    readonly property var sf: backend.shortfall
-                    visible: sf.has
+                StatRow {
+                    label: "그 시점 쓸 수 있는 돈"
+                    value: warnCard.sf.net
+                    valueColor: Theme.red
+                }
+                StatRow {
+                    label: "최저 " + warnCard.sf.minDateText + " (" + warnCard.sf.minMonth + "개월 뒤)"
+                    value: warnCard.sf.minNet
+                    valueColor: Theme.red
+                    emphasis: true
+                }
+                Text {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: visible ? warnCol.implicitHeight + Theme.pad * 2 + 30 : 0
-                    title: "⚠  현금 부족 경고"
-                    border.color: Theme.red
-
-                    ColumnLayout {
-                        id: warnCol
-                        anchors.fill: parent
-                        spacing: 6
-
-                        Text {
-                            Layout.fillWidth: true
-                            wrapMode: Text.Wrap
-                            text: warnCard.sf.dateText + " (" + warnCard.sf.month + "개월 뒤) 부터 쓸 수 있는 돈이 마이너스입니다"
-                            color: Theme.red; font.pixelSize: 14; font.bold: true
-                        }
-                        StatRow {
-                            label: "그 시점 쓸 수 있는 돈"
-                            value: warnCard.sf.net
-                            valueColor: Theme.red
-                        }
-                        StatRow {
-                            label: "최저 " + warnCard.sf.minDateText + " (" + warnCard.sf.minMonth + "개월 뒤)"
-                            value: warnCard.sf.minNet
-                            valueColor: Theme.red
-                            emphasis: true
-                        }
-                        Text {
-                            Layout.fillWidth: true
-                            wrapMode: Text.Wrap
-                            text: warnCard.sf.horizon + "개월 중 " + warnCard.sf.months + "개월이 부족합니다.  "
-                                  + (backend.tiedCapital > 0
-                                     ? "보증금에 묶인 돈은 여기서 빼고 셉니다. 입주 시점을 미루거나 보증금을 줄여 보세요."
-                                     : "대출 상환 시점을 미루거나 월 지출을 줄여 보세요.")
-                            color: Theme.textDim; font.pixelSize: 11
-                        }
-                    }
+                    wrapMode: Text.Wrap
+                    text: warnCard.sf.horizon + "개월 중 " + warnCard.sf.months + "개월이 부족합니다.  "
+                          + (backend.tiedCapital > 0
+                             ? "보증금에 묶인 돈은 여기서 빼고 셉니다. 입주 시점을 미루거나 보증금을 줄여 보세요."
+                             : "대출 상환 시점을 미루거나 월 지출을 줄여 보세요.")
+                    color: Theme.textDim; font.pixelSize: 11
                 }
+            }
+        }
+
+        // ───────────── 맨 위: 큰 카드(그래프 + 슬라이드) | 타일 셋
+        // 스티치 시안 '대시보드형' 의 7 : 5. 높이는 못 박는다 — 안 그러면
+        // ColumnLayout 이 남는 자리를 여기에도 나눠 주어 **목록이 두 줄만 보였다.**
+        // 그 높이는 아래 가름대(`heroSplitter`)를 끌어 바꾼다.
+        RowLayout {
+            id: heroRow
+            objectName: "heroRow"
+            Layout.fillWidth: true
+            Layout.fillHeight: false
+            // 글씨가 가려지기 전에 멈춘다: 큰 카드가 다 보이는 높이와 타일 셋을
+            // 쌓은 높이 중 큰 것이 바닥이다
+            readonly property real minH: Math.max(win.heroMin, heroDash.minHeight, sideTiles.implicitHeight)
+            Layout.minimumHeight: minH
+            Layout.preferredHeight: Math.max(win.heroHeight, minH)
+            visible: win.mode === "plan"
+            spacing: Theme.pad
+
+            // 예전 오른쪽 세로 칸(목표·비중·그래프·시나리오 비교)은 이 카드의
+            // 4번째 장부터로 들어왔다. 그 칸은 큰 카드 줄이 생긴 뒤로 높이가 모자라
+            // 작은 스크롤 상자가 되어 카드마다 위아래가 잘렸다.
+            HeroDash {
+                id: heroDash
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.preferredWidth: 7
+                extraNames: ["목표", "비중", "기간별 추이"]
+                            .concat(backend.scenarioCount > 1 ? ["시나리오 비교"] : [])
 
                 Card {
+                    objectName: "goalSlide"
+                    visible: heroDash.slide === 3
                     Layout.fillWidth: true
                     Layout.preferredHeight: goalCol.implicitHeight + Theme.pad * 2 + 30
+                    // 큰 카드 안의 한 장이라 테두리·바탕을 또 두르지 않는다
+                    color: "transparent"
+                    border.width: 0
+                    Layout.fillHeight: true
                     title: "목표"
                     ColumnLayout {
                         id: goalCol
@@ -1381,8 +1061,14 @@ ApplicationWindow {
                     // '목표 구성' 은 기간 전체(앞으로 들어올 돈까지)를 그리는 그림이라
                     // 한 달을 집어 봐야 뜻이 없다 — 시점을 따르지 않는다.
                     readonly property bool followsMonth: pieCard.group !== "목표 구성"
+                    objectName: "pieSlide"
+                    visible: heroDash.slide === 4
                     Layout.fillWidth: true
                     Layout.preferredHeight: 310
+                    // 큰 카드 안의 한 장이라 테두리·바탕을 또 두르지 않는다
+                    color: "transparent"
+                    border.width: 0
+                    Layout.fillHeight: true
                     title: "비중"
 
                     // 목표를 무엇으로 채우는지 — 목표 바와 같은 색을 쓴다
@@ -1492,8 +1178,13 @@ ApplicationWindow {
                     id: chartCard
                     objectName: "chartCard"
                     property int horizon: Math.max(12, backend.months)   // 그래프 보기 기간
+                    visible: heroDash.slide === win.chartSlide
                     Layout.fillWidth: true
                     Layout.preferredHeight: 400
+                    // 큰 카드 안의 한 장이라 테두리·바탕을 또 두르지 않는다
+                    color: "transparent"
+                    border.width: 0
+                    Layout.fillHeight: true
                     title: backend.scenarioCount > 1 ? "월별 순 자본 추이  ·  시나리오 비교" : "월별 순 자본 추이"
 
                     ColumnLayout {
@@ -1583,7 +1274,11 @@ ApplicationWindow {
                 // ───────────── 시나리오 비교표 (2개 이상일 때)
                 Card {
                     id: compareCard
-                    visible: backend.scenarioCount > 1
+                    visible: backend.scenarioCount > 1 && heroDash.slide === 6
+                    // 큰 카드 안의 한 장이라 테두리·바탕을 또 두르지 않는다
+                    color: "transparent"
+                    border.width: 0
+                    Layout.fillHeight: true
                     Layout.fillWidth: true
                     Layout.preferredHeight: visible ? compareCol.implicitHeight + 20 + 10 + Theme.pad * 2 : 0
                     title: "시나리오 비교  (" + backend.months + "개월 후 기준)"
@@ -1643,8 +1338,149 @@ ApplicationWindow {
                         }
                     }
                 }
-            }   // rightCol
-            }   // rightFlick
+            }
+            SideTiles {
+                id: sideTiles
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.preferredWidth: 5
+                Layout.minimumWidth: 300
+                Layout.maximumWidth: 460
+            }
+        }
+
+        // ───────────── 가름대: 위아래로 끌면 큰 카드와 목록의 높이가 바뀐다
+        // 두 번 누르면 처음 높이로. 놓을 때 창 상태 파일에 적어 다음에도 쓴다.
+        Item {
+            id: heroSplitter
+            objectName: "heroSplitter"
+            Layout.fillWidth: true
+            Layout.preferredHeight: 12
+            // 위아래 간격(12)을 잡아먹어 가름대가 있어도 틈이 넓어지지 않게
+            Layout.topMargin: -8
+            Layout.bottomMargin: -8
+            visible: win.mode === "plan"
+            z: 5
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: splitHover.hovered || splitDrag.active ? 72 : 40
+                height: 4
+                radius: 2
+                color: splitDrag.active ? Theme.accent
+                       : (splitHover.hovered ? Theme.textDim : Theme.cardBorder)
+                Behavior on width { NumberAnimation { duration: Theme.fast } }
+                Behavior on color { ColorAnimation { duration: Theme.fast } }
+            }
+            HoverHandler { id: splitHover; cursorShape: Qt.SizeVerCursor }
+            DragHandler {
+                id: splitDrag
+                target: null
+                xAxis.enabled: false
+                cursorShape: Qt.SizeVerCursor
+                property real startH: 0
+                property real maxH: 0
+                onActiveChanged: {
+                    if (active) {
+                        startH = heroRow.height
+                        // 목록이 200 아래로 찌그러지지 않을 만큼만 내린다
+                        maxH = heroRow.height + planListRow.height - 200
+                    } else {
+                        backend.saveHeroHeight(Math.round(win.heroHeight))
+                    }
+                }
+                onTranslationChanged: win.heroHeight =
+                    Math.max(heroRow.minH, Math.min(maxH, startH + translation.y))
+            }
+            TapHandler {
+                onDoubleTapped: {
+                    win.heroHeight = win.heroDefault
+                    backend.saveHeroHeight(win.heroDefault)
+                }
+            }
+            ToolTip.visible: splitHover.hovered && !splitDrag.active
+            ToolTip.delay: 600
+            ToolTip.text: "끌어서 위아래 크기 조절 · 두 번 누르면 처음대로"
+        }
+
+        RowLayout {
+            id: planListRow
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            // 남는 세로 자리는 전부 목록 줄이 갖는다
+            Layout.minimumHeight: 200
+            visible: win.mode === "plan"
+            spacing: 12
+
+            // 왼쪽: 항목 리스트.
+            //
+            // 따로 띄워 두면 **지우지 않고 흐리게 둔다.** 전에는 안내 카드로
+            // 통째로 바꿔치웠는데, 그러면 목록이 사라진 자리가 텅 비어 창이
+            // 다른 앱처럼 보였다. 흐리게 두면 무엇이 어디 있었는지 그대로
+            // 보이고, 손은 못 댄다 (`enabled: false` + 덮개).
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+
+                // 흐리게 하는 일은 **감싼 Item** 이 한다. ItemListPane 자신에게
+                // `opacity` 를 걸면 아무 일도 안 일어난다 — Card.qml 이 뜰 때
+                // `Component.onCompleted: { opacity = 1 }` 로 제 손으로 값을
+                // 적는데, 그 **대입이 바깥에서 건 묶음을 끊어 버린다.**
+                // (테스트가 opacity 1.0 으로 잡아낸 것이 이것이다.)
+                Item {
+                    objectName: "itemsDimWrap"
+                    anchors.fill: parent
+                    opacity: win.itemsPopped ? 0.28 : 1
+                    Behavior on opacity { NumberAnimation { duration: Theme.fast } }
+
+                    ItemListPane {
+                        id: itemListPane
+                        objectName: "itemListPane"
+                        anchors.fill: parent
+                        enabled: !win.itemsPopped
+                        futureOpen: win.futureOpen
+                        onFutureToggled: (on) => win.futureOpen = on
+                        detachable: true
+                        onDetachRequested: (gx, gy) => win.popItemsOut(gx, gy)
+                    }
+                }
+
+                // 덮개 — 흐린 목록에 손이 닿지 않게 한다. `enabled: false` 만으로도
+                // 눌리지는 않지만, 휠이 밑으로 새어 목록이 스크롤되는 것까지 막는다.
+                MouseArea {
+                    objectName: "itemsPoppedBlocker"
+                    anchors.fill: parent
+                    visible: win.itemsPopped
+                    hoverEnabled: true
+                    acceptedButtons: Qt.AllButtons
+                    onWheel: (wheel) => wheel.accepted = true
+                }
+
+                // 안내와 단추는 덮개보다 **뒤에 적어** 위에 오게 한다
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    visible: win.itemsPopped
+                    spacing: 10
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "항목 목록은 따로 띄운 창에 있습니다."
+                        color: Theme.text; font.pixelSize: 13
+                    }
+                    Button {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "그 창으로 가기"
+                        flat: true
+                        onClicked: win.focusItemWindow()
+                    }
+                    Button {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "본 창으로 되돌리기"
+                        highlighted: true
+                        onClicked: win.popItemsIn()
+                    }
+                }
+            }
+
         }
 
         // ───────────── 본문 (한눈에 보기)

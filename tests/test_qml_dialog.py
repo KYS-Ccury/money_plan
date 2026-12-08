@@ -16,6 +16,7 @@ from PySide6.QtQuickControls2 import QQuickStyle  # noqa: E402
 
 from capital_calc.backend import Backend  # noqa: E402
 from capital_calc.model import Category, Item, Plan  # noqa: E402
+from qml_tree import find_item  # noqa: E402
 
 
 def _cat_row(backend, name: str) -> int:
@@ -293,7 +294,9 @@ def test_overview_page_loads_with_every_chart():
     app, engine, backend, win = _load()
     backend.loadSample()
     QMetaObject.invokeMethod(win, "openOverview")
-    app.processEvents()
+    # 한눈에 화면의 Loader 는 `asynchronous: true` 다 — processEvents 한 번으로는
+    # 아직 Ready 가 아니어서 overviewView 가 없다
+    _settle(app)
     assert win.property("mode") == "overview"
 
     view = win.findChild(QObject, "overviewView")
@@ -320,14 +323,19 @@ def test_overview_page_loads_with_every_chart():
 
 
 def test_undo_button_follows_the_stack():
-    """되돌리기 단추는 되돌릴 게 있을 때만 켜지고, 다시 실행 단추는 그때만 보인다."""
+    """되돌리기·다시 실행 단추는 할 것이 있을 때만 켜진다.
+
+    다시 실행은 예전에는 그때만 **보였는데**, 위 한 줄(`TopBar`)로 올라가며
+    늘 제자리에 서고 흐리게만 바뀐다 — 시안이 그렇고, 나타났다 사라지면 옆
+    아이콘들이 들썩인다. 그래서 `visible` 이 아니라 `enabled` 를 본다.
+    """
     app, engine, backend, win = _load()
     undo = win.findChild(QObject, "undoButton")
     redo = win.findChild(QObject, "redoButton")
     assert undo is not None and redo is not None
     app.processEvents()
     assert undo.property("enabled") is False
-    assert redo.property("visible") is False
+    assert redo.property("enabled") is False
 
     backend.addEntry("2026-11-11", "식비", 12_000, "점심", "")
     app.processEvents()
@@ -337,7 +345,7 @@ def test_undo_button_follows_the_stack():
     backend.undo()
     app.processEvents()
     assert undo.property("enabled") is False
-    assert redo.property("visible") is True
+    assert redo.property("enabled") is True
 
 
 def test_selection_bar_appears_and_acts_on_every_chosen_row():
@@ -397,21 +405,23 @@ def test_summary_text_follows_an_item_being_switched_off():
     backend.loadSample()
     app.processEvents()
 
-    def money():
-        # 화면에 찍히는 text 는 굴러가는 중이라 아직 옛 숫자다. 바인딩이 받은 value 를 본다
-        return [t.property("value") for t in win.findChildren(QObject)
-                if "AnimatedMoney" in t.metaObject().className()][:6]
+    # 예전에는 `AnimatedMoney` 를 다 모아 **첫째**를 보유 자금이라 여겼다.
+    # 화면 차례가 바뀌면(큰 카드가 생기는 등) 엉뚱한 칸을 읽는다 — 이름으로 집는다.
+    # 화면에 찍히는 text 는 굴러가는 중이라 아직 옛 숫자다. 바인딩이 받은 value 를 본다.
+    cap = find_item(win, "tileCapitalValue")
+    net = find_item(win, "heroNet")
+    assert cap is not None and net is not None
+    net_before = net.property("value")
 
-    before = money()
     loan = next(i for i, it in enumerate(backend._ws.plan.items)
                 if it.category.value == "대출/이자")
     backend.toggleItemActive(loan)
     app.processEvents()
 
-    after = money()
-    assert after != before
-    assert after[0] == backend.capital                   # 보유 자금이 바로 새 값
     assert backend.offCount == 1
+    assert cap.property("value") == backend.capital      # 보유 자금이 바로 새 값
+    assert net.property("value") == backend.net          # 순 자본도
+    assert net.property("value") != net_before           # 대출을 끄면 순 자본이 달라진다
 
 
 def test_entry_dialog_keeps_the_pay_method():
@@ -576,13 +586,14 @@ def test_save_button_and_exit_dialog_follow_dirty(tmp_path):
     state = win.findChild(QObject, "saveState")
     exit_dlg = win.findChild(QObject, "exitDialog")
     assert btn is not None and state is not None and exit_dlg is not None
-    assert btn.property("text") == "저장"
+    # 단추는 이제 아이콘(↓)이다 — '저장 안 됨' 은 점(●)으로 붙는다
+    assert "●" not in btn.property("text")
     assert "자동 저장" in state.property("text")
     assert exit_dlg.property("visible") is False
 
     backend.addEntry("2026-11-13", "식비", 9_000, "커피", "", "")
     app.processEvents()
-    assert btn.property("text") == "저장 ●"
+    assert "●" in btn.property("text")
     assert state.property("text") == "● 저장 안 됨"
 
     # 팝업의 '저장하고 닫기' 가 실제로 저장한다
@@ -670,7 +681,15 @@ def test_shortcuts_are_wired():
     app.processEvents()
     seqs = set()
     for o in win.findChildren(QObject):
-        if "Shortcut" in o.metaObject().className():
+        # 앞선 테스트의 엔진이 이 사이에 수거되면 그 QML 타입의 메타오브젝트가
+        # 같이 죽어, 남은 껍데기를 건드리는 순간 shiboken 이 터진다. 죽은 것은
+        # 이 창의 단축키가 아니므로 그냥 넘긴다 (한 판에 엔진을 여러 번 띄우는
+        # 테스트 모음이라 수거 시점이 그때그때 다르다).
+        try:
+            cls = o.metaObject().className()
+        except RuntimeError:
+            continue
+        if "Shortcut" in cls:
             v = o.property("sequences")
             seqs |= {str(x) for x in (v if isinstance(v, list) else [v])}
     for key in ("Ctrl+Z", "Ctrl+S", "Ctrl+N", "Ctrl+F", "Ctrl+1", "Ctrl+2", "Ctrl+3"):
@@ -780,3 +799,224 @@ def test_yearly_button_moves_a_monthly_item_to_a_once_a_year_one():
     it = backend._ws.plan.items[-1]
     assert it.category.value == "일시 지출" and it.every == 12 and it.repeats
     assert it.amount == 1_200_000
+
+
+def test_item_search_box_and_the_dimmed_popped_list():
+    """항목 목록의 검색칸·범위 고르개가 서고, 떼어내면 자리가 흐려지며 막힌다."""
+    app, engine, backend, win = _load()
+
+    box = win.findChild(QObject, "itemScopeBox")
+    field = win.findChild(QObject, "itemSearchField")
+    blocker = win.findChild(QObject, "itemsPoppedBlocker")
+    pane = win.findChild(QObject, "itemListPane")
+    # 흐리게 하는 것은 감싼 Item 이다 — Card 는 뜰 때 제 `opacity` 를 손으로
+    # 적어서 바깥에서 건 묶음을 끊어 버린다 (그래서 목록 자신에게는 못 건다)
+    dim = win.findChild(QObject, "itemsDimWrap")
+    assert box is not None and field is not None
+    assert blocker is not None and pane is not None and dim is not None
+
+    # 평소에는 덮개가 없고 목록은 또렷하다
+    assert blocker.property("visible") is False
+    assert pane.property("enabled") is True
+    assert dim.property("opacity") == 1.0
+
+    # 검색하면 칸에 글자가 비치고 줄이 걸러진다
+    backend.setProperty("itemQuery", "관리")
+    app.processEvents()
+    assert field.property("text") == "관리"
+    assert backend.visibleItemCount == 1
+    assert backend.itemCount == 3                 # 센 수는 그대로
+    backend.clearItemQuery()
+    app.processEvents()
+    assert field.property("text") == ""
+
+    # 떼어내면 목록은 남아 있되 흐려지고 손이 닿지 않는다
+    QMetaObject.invokeMethod(win, "toggleItemWindow")
+    # 흐려지는 것은 `Behavior on opacity` 로 160ms 걸쳐 간다 — processEvents
+    # 한 번 뒤에는 아직 0.8 쯤이라 다 식기를 기다려야 한다
+    _settle(app)
+    assert win.property("itemsPopped") is True
+    assert blocker.property("visible") is True
+    assert pane.property("enabled") is False
+    assert dim.property("opacity") < 0.5
+
+    QMetaObject.invokeMethod(win, "popItemsIn")
+    app.processEvents()
+    assert win.property("itemsPopped") is False
+    assert blocker.property("visible") is False
+    assert pane.property("enabled") is True
+
+
+def test_detach_icons_sit_next_to_the_tabs():
+    """계획·가계부 탭에 ⧉ 가 붙고, '한눈에' 에는 서지 않는다. 떼어내면 진해진다."""
+    app, engine, backend, win = _load()
+
+    # ⧉ 는 맨 위 한 줄(`TopBar.qml`)의 탭 알약 안에 붙박이로 선다.
+    # Repeater 델리게이트는 findChild 로 안 잡힌다 (tests/qml_tree.py 를 보라)
+    nav_plan = find_item(win, "navPopIcon_plan")
+    nav_ledger = find_item(win, "navPopIcon_ledger")
+    assert nav_plan is not None and nav_ledger is not None
+
+    # **늘 보인다.** 예전에는 마우스를 올려야 떴는데, 그러면 떼어내기가 있다는
+    # 것 자체를 알 수 없었다 — 화면만 봐서는 아무것도 안 바뀐 것처럼 보였다.
+    # 시안은 탭 알약 안에 세워 두었고, 그래서 떼어내기 전에도 서 있어야 한다.
+    assert nav_plan.property("visible") is True
+    assert nav_ledger.property("visible") is True
+
+    QMetaObject.invokeMethod(win, "toggleItemWindow")
+    app.processEvents()
+    assert win.property("itemsPopped") is True         # 정말로 떼어졌나
+    assert nav_plan.property("visible") is True        # 떼어낸 뒤에도 그대로 선다
+
+    # '한눈에' 는 뗄 것이 없다 — 델리게이트는 세 탭에 다 만들어지지만 그 탭의
+    # ⧉ 는 `canPop` 이 false 라 **한 번도 서지 않는다.**
+    nav_over = find_item(win, "navPopIcon_overview")
+    assert nav_over is None or nav_over.property("visible") is False
+
+    QMetaObject.invokeMethod(win, "popItemsIn")
+    app.processEvents()
+    assert win.property("itemsPopped") is False        # 되돌아왔나
+    assert nav_plan.property("visible") is True        # ⧉ 는 그대로 서 있다
+
+
+def test_plan_screen_is_the_dashboard_layout():
+    """계획 화면 맨 위가 시안 '대시보드형' 의 큰 카드 + 타일 셋이다.
+
+    예전 `HeroSummary` 와 오른쪽 '요약' 카드는 없어졌고, 그 숫자들은 여기로
+    옮겨 왔다. 새로 세는 것은 없으니 같은 `Backend` 속성을 읽는지만 본다.
+    """
+    app, engine, backend, win = _load()
+    app.processEvents()
+    hero = win.findChild(QObject, "heroDash")
+    tiles = win.findChild(QObject, "sideTiles")
+    assert hero is not None and tiles is not None
+    assert win.findChild(QObject, "heroSummary") is None
+
+    # 큰 카드가 타일보다 넓다 (7 : 5)
+    assert hero.property("width") > tiles.property("width") > 0
+
+    # 슬라이드 셋을 돌아 다시 처음으로
+    assert hero.property("slide") == 0
+    for want in (1, 2, 0):
+        hero.setProperty("slide", want)
+        app.processEvents()
+        assert hero.property("slide") == want
+    assert find_item(win, "heroTrend") is not None
+    assert find_item(win, "heroPie") is not None
+
+    # 물가 칸은 타일 안으로 들어갔다 (이름은 그대로)
+    field = win.findChild(QObject, "inflationField")
+    assert field is not None
+    # QObject 부모가 아니라 **보이는 부모**(`parent` 속성)를 따라 올라간다
+    p = field.property("parent")
+    while p is not None and p.objectName() != "sideTiles":
+        p = p.property("parent")
+    assert p is not None, "물가 칸이 타일 셋 안에 있지 않다"
+
+    # 수입 : 지출 막대 — 이 계획은 수입이 없으니 다 지출 쪽이다
+    bar = find_item(win, "ratioBar")
+    assert bar is not None
+    assert bar.property("incShare") == 0.0
+
+
+def test_old_narrow_rows_are_gone():
+    """좁은 창용 제목·탭·시나리오 줄은 걷어 냈다 — 그 일은 `TopBar` 가 한다."""
+    app, engine, backend, win = _load()
+    app.processEvents()
+    assert win.property("sideBarShown") is None
+    assert find_item(win, "popIcon_plan") is None
+    assert find_item(win, "navPopIcon_plan") is not None
+
+
+def test_trend_can_be_stretched_vertically():
+    """큰 카드의 꺾은선은 세로로 늘였다 줄였다 할 수 있다.
+
+    축은 0 과 목표까지 늘 품어서, 목표가 멀면 선이 납작하게 깔렸다.
+    ↕(맞춤) 은 선이 움직이는 폭만 보이게 하고, ⟲ 은 처음으로 돌린다.
+    """
+    app, engine, backend, win = _load()
+    app.processEvents()
+    chart = find_item(win, "heroTrend")
+    assert chart is not None
+    assert chart.property("zoomed") is False
+    full = chart.property("yHi") - chart.property("yLo")
+
+    QMetaObject.invokeMethod(chart, "fitData")
+    app.processEvents()
+    assert chart.property("zoomed") is True
+    assert chart.property("yHi") - chart.property("yLo") < full
+
+    QMetaObject.invokeMethod(chart, "resetZoom")
+    app.processEvents()
+    assert chart.property("zoomed") is False
+    assert chart.property("yHi") - chart.property("yLo") == full
+
+
+def test_hero_height_follows_the_splitter():
+    """큰 카드와 목록 사이 가름대로 큰 카드 높이를 바꾼다."""
+    app, engine, backend, win = _load()
+    app.processEvents()
+    split = find_item(win, "heroSplitter")
+    row = find_item(win, "heroRow")
+    assert split is not None and row is not None
+    assert split.property("visible") is True
+    assert win.property("heroHeight") == win.property("heroDefault")
+
+    # 바닥: 글씨가 가려지기 전에 멈춘다 (큰 카드 내용·타일 셋 중 높은 쪽)
+    floor = row.property("minH")
+    hero = find_item(win, "heroDash")
+    tiles = find_item(win, "sideTiles")
+    assert floor >= hero.property("minHeight")
+    assert floor >= tiles.property("implicitHeight")
+
+    win.setProperty("heroHeight", 0)                  # 아무리 올려도
+    app.processEvents()
+    assert row.property("height") == floor            # 바닥에서 멈춘다
+    win.setProperty("height", 1200)                   # 목록 자리까지 넉넉히
+    win.setProperty("heroHeight", floor + 80)
+    app.processEvents()
+    assert row.property("height") == floor + 80
+
+
+def names(hero):
+    """`slideNames` 는 QML 안에서 `concat()` 으로 만든 배열이라 파이썬에는
+    QJSValue 로 온다 (그대로 견주면 늘 다르다). 리스트로 풀어 본다."""
+    v = hero.property("slideNames")
+    return list(v.toVariant()) if hasattr(v, "toVariant") else list(v)
+
+
+def test_old_right_column_lives_in_the_hero_slides():
+    """예전 오른쪽 세로 칸의 카드들이 큰 카드의 4번째 장부터로 들어왔다.
+
+    그 칸은 큰 카드 줄이 생긴 뒤 높이가 모자라 작은 스크롤 상자가 됐고,
+    카드마다 위아래가 잘려 보였다. 이제 항목 목록이 창 폭을 다 쓴다.
+    """
+    app, engine, backend, win = _load()
+    app.processEvents()
+    hero = win.findChild(QObject, "heroDash")
+    assert win.findChild(QObject, "rightFlick") is None
+    assert names(hero) == ["자산 추이", "기간 요약", "지출 현황",
+                           "목표", "비중", "기간별 추이"]
+
+    goal = find_item(win, "goalSlide")
+    pie = find_item(win, "pieSlide")
+    chart = find_item(win, "chartCard")
+    assert goal is not None and pie is not None and chart is not None
+
+    # 한 번에 한 장만 선다
+    for i, want in ((3, goal), (4, pie), (win.property("chartSlide"), chart)):
+        hero.setProperty("slide", i)
+        app.processEvents()
+        shown = [c for c in (goal, pie, chart) if c.property("visible")]
+        assert shown == [want], f"{i}번째 장에서 다른 카드가 보인다"
+
+    # 시나리오가 둘이 되면 '시나리오 비교' 장이 붙고, 하나로 줄면 빠진다
+    backend.addScenario("")
+    app.processEvents()
+    assert names(hero)[-1] == "시나리오 비교"
+    hero.setProperty("slide", 6)
+    app.processEvents()
+    backend.removeScenario(backend.activeScenario)
+    app.processEvents()
+    assert hero.property("slideCount") == 6
+    assert hero.property("slide") == 0                 # 없는 장에 머물지 않는다

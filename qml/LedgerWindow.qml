@@ -83,4 +83,14 @@ Window {
             Layout.fillHeight: true
         }
     }
+
+    // 따로 띄운 가계부 창에도 알림을 띄운다 ('계획에서 가져오기' 결과 등).
+    // 이 창이 앞에 있을 때만 받는다.
+    Toast { id: ledgerToast; objectName: "ledgerWindowToast" }
+    Connections {
+        target: backend
+        enabled: w.active
+        function onFailed(msg) { ledgerToast.show(msg, "error") }
+        function onLedgerRecorded(msg) { ledgerToast.show(msg, "ok") }
+    }
 }

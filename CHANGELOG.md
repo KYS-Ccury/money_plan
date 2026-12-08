@@ -15,6 +15,466 @@ apart.
 
 ---
 
+## 0.25.0 — 2026-12-08
+
+계획 화면을 스티치 시안 '대시보드형' 으로 바꿨습니다 — 맨 위 한 줄, 그래프를 품은
+큰 카드와 타일 셋. 항목 목록에 검색을 넣고, 떼어내기 ⧉ 를 탭 안에 늘 세웁니다.
+떼어낸 자리는 비우지 않고 흐리게 둡니다.
+
+### Added
+
+- **A splitter between the hero row and the item list.** `heroSplitter` in
+  `Main.qml` sets `win.heroHeight` (default `heroDefault` 360, floor `heroMin`
+  240, and never squeezes `planListRow` under 200); double-click restores the
+  default. The height is kept in the window-state ini (`plan/heroHeight`, via
+  `Backend.heroHeight()` / `saveHeroHeight()`), not in the data file, so
+  dragging never marks the plan dirty. `HeroDash` and the `SideTiles` tiles
+  clip, and the hero chart/pie minimum heights dropped from 150 to 60, so a
+  short hero row does not spill outside its cards.
+
+- **The trend line can be stretched and squeezed vertically.** `TrendChart`'s
+  y-range (`loV..hiV`) always includes 0 and the target, so with a distant
+  target the line lay flat. It now has `zoomed` / `viewLo` / `viewHi`: the
+  mouse wheel zooms around the amount under the cursor (`zoomBy()`), dragging
+  up/down pans while zoomed, ↕ fits the line's own range (`fitData()`), and ⟲
+  or a double-click returns to the full view (`resetZoom()`). `yOf()` reads
+  `yLo` / `yHi`, which fall back to `loV` / `hiV` when not zoomed.
+
+- **The item list has a search box, with a scope picker in front of it.**
+  `GroupedItems` was already a `QSortFilterProxyModel` filtering by 장(page),
+  so the query is one more condition in the same `filterAcceptsRow`. The
+  picker (`Backend.ITEM_SCOPES`) chooses what to look in — 전체 (name +
+  category), 이름, 분류 — and `Backend.itemQuery` / `itemScope` / 
+  `visibleItemCount` carry the state to both windows, so the main window and
+  the detached list always show the same filter. Like 장, it **filters the view
+  only**: 순 자본, 요약 and the graph keep counting every item.
+- **`Ctrl+F` now goes to the search box of the screen you are on.** It used to
+  always jump to the ledger (`win.showLedger(); win.ledgerPane().focusSearch()`),
+  which was the only search that existed. It now branches the way `Ctrl+N`
+  already did, and raises the detached item window first if the list is out
+  there — otherwise the letters landed in a box nobody could see. `ItemWindow`
+  got its own `Ctrl+F` because the main window's shortcut does not reach it.
+- **A small ⧉ next to the 계획 and 가계부 tabs detaches them.** 계획's ⧉ pops
+  the item list (`Ctrl+Shift+1`), 가계부's pops the ledger (`Ctrl+Shift+2`);
+  한눈에 has nothing to detach, so its icon is built with the tab but its
+  `visible` is false for good (`canPop` is false). It replaces the
+  `가계부 따로 띄우기` text button and the `⧉` suffix glued onto the tab label,
+  which could only ever say *that* the ledger was out, never put it back. The
+  icon hides until you hover or the view is already out, so the 32px tab does
+  not end up with two hit areas competing for the same click.
+
+### Changed
+
+- **The right-hand column is gone; its cards are slides of the hero card.**
+  Once the hero row took the top of the screen, `rightFlick` was left with the
+  list row's height (~400px) and became a small scroll box in which every card
+  was cut off at the top or bottom. The 목표, 비중, 월별 추이 and 시나리오 비교
+  cards now sit inside `HeroDash` as slides 4–7: `HeroDash` gained
+  `extraNames` and a `default property alias extra: extraCol.data`, and each
+  card binds its own `visible` to `heroDash.slide` (flat: no border or fill of
+  its own). The cards stay declared in `Main.qml`, so their ids (`pieCard`,
+  `chartCard`, `goalsDialog`…) still resolve. 시나리오 비교 is only listed with
+  two or more scenarios, and `onSlideCountChanged` moves off a slide that
+  disappears. The 현금 부족 경고 card moved above the hero row so it shows on
+  every slide. The item list now takes the full width, as in the mockup.
+  PNG/PDF export captures `chartCard`, which may now be hidden: `grabChart()`
+  opens `win.chartSlide`, waits one frame (`chartGrabTimer`, 80 ms), captures
+  via `grabChartNow()` and returns to the slide you were on.
+
+- **The plan screen follows the Stitch "대시보드형 (라이트)" design.** The left
+  `SideBar` is replaced by a 64px `TopBar.qml` (logo, scenario pill, file icons,
+  a 계획/가계부/한눈에 segmented pill whose ⧉ icons are always shown, and a `⋯`
+  menu holding export/theme/sample/clear). Under it, the old dark-green
+  `HeroSummary` and the right-hand 요약 card are replaced by one 7 : 5 row:
+  `HeroDash.qml` (net capital at the end of the period, goal badge, 달성률 and
+  달성률-with-maturities from `pendingInflow.progressWith`, and three slides —
+  `TrendChart`, the full period summary, and a `PieChart` of `compositionOf("월
+  지출")`) and `SideTiles.qml` (보유 자금 with its top three parts, 월 순수입 with
+  an income : cost ratio bar, and the first maturing saving with the 물가
+  field). Nothing is computed anew — every number is an existing `Backend`
+  property. `inflationField` keeps its `objectName`.
+- **The narrow-window fallbacks in `Main.qml` are gone.** The title, tab row
+  (`popIcon_*`) and scenario `Flow` sat behind `!win.sideBarShown`, which became
+  constant `true` once `TopBar` always shows, so they were dead code; they and
+  `sideBarShown` are removed. 복제 and 시나리오 삭제, which lived only in that
+  `Flow`, moved into `TopBar`'s scenario menu (`removeScenarioRequested` →
+  `removeScenarioDialog`). `Theme.qml` gains the `clarity` / `clarityDark` modes
+  (default `clarity`) whose surfaces override the derived ones via `surf()`,
+  plus radius/spacing/motion/type-scale tokens.
+
+- **되돌리기 · 다시 · 저장 · 다른 이름으로 · 불러오기 · 가져오기 are icons at the
+  top left** (`↶ ↷ │ ↓ ▾ ↑ ⊕`), with 다른 이름으로 folded into the save button
+  as a `▾` beside it. Seven text buttons took about half the toolbar row. The
+  glyphs are deliberately ones every font has — a missing glyph renders as a
+  box, and for an icon that is the end of it. `saveState` stays as text beside
+  them, because whether autosave is running is not something a tooltip should
+  have to say.
+- **A detached list leaves its place dimmed instead of replaced.** `Main.qml`
+  used to swap `ItemListPane` for a placeholder `Card`, which left a blank
+  slab where the list had been. The pane now stays at `opacity: 0.28` with
+  `enabled: false` and a `MouseArea` over it that also swallows the wheel, so
+  the shape of what you had is still visible and still untouchable.
+
+### Fixed
+
+- **한눈에 was slow to open after any edit.** `OverviewView.refresh()` reads
+  `Backend.overviewPlan`, which reads `peakNet`, which was
+  `max(s.net_at(m) for m in range(0, 601))`. `Plan.net_at(m)` re-adds months
+  0..m-1 every call, so that one property did ~180,000 month-sums × every item:
+  **1.09 s** on the 10-item sample plan (measured on the Qt-free model), paid
+  again on every visit after the plan changed. It now takes `max()` of the
+  cached one-pass `_series()` (`Plan.net_series`) — 12 ms, same value. `trend`
+  and `milestones` had the same per-month `net_at` loop and use `_series()` too.
+  The 목표 card's "최대 …까지 모입니다" line reads `peakNet` as well, so the plan
+  screen got faster in the unreachable-goal case.
+- **The splitter could squeeze the hero row until text was cut off.** The floor
+  was a fixed `heroMin` (240). `heroRow` now has `minH = max(heroMin,
+  HeroDash.minHeight, SideTiles.implicitHeight)` as its `Layout.minimumHeight`
+  and drag floor; `HeroDash.minHeight` is its column's implicit height plus
+  padding, and each tile has `Layout.minimumHeight: implicitHeight`.
+
+- **Soft tints (`Theme.accentSoft` / `greenSoft` / `redSoft`) were black.**
+  They were `soft(cur.accent)` etc., but `cur.*` are plain strings like
+  `"#004ac6"`, which have no `.r/.g/.b`; `soft()` computed `NaN` and Qt drew
+  black. They now pass the colour-typed properties (`soft(accent)`,
+  `soft(green)`, `soft(red)`). Seen as the black 목표 badge, slide chip and
+  income : cost bar track.
+- **The hero chart drew only month 0–1 when the period was 0 months.** It used
+  `trendFor(backend.months)`; it now uses `max(12, months)`, the same rule as
+  the 그래프 card.
+
+- **A category header's `합계` counted items that were not on screen.**
+  `Backend.groupSummary()` walked `self._plan.items` directly while the list
+  came from the proxy, so picking a 장 showed one row under a header totalling
+  both 장. Both now ask `GroupedItems.accepts()`, which is the only place the
+  rule lives.
+- **The dimming of a detached list did nothing.** `opacity` was bound on the
+  `ItemListPane` itself, but `Card.qml` writes its own `opacity` on the way in
+  (`Component.onCompleted: { opacity = 1 }`) and that **assignment breaks the
+  binding set from outside** — the pane stayed at 1.0 while `enabled: false`
+  took. The fade now lives on a wrapper `Item` (`itemsDimWrap`).
+- **Tests could not see any delegate.** `Repeater` and `ListView` attach their
+  delegates to the *visual* tree with `setParentItem()` only, so
+  `win.findChild()` / `findChildren()` return none of them: over 4000 children
+  under the window and zero `itemRow`, `popIcon_*` or `navPopIcon_*`. That is
+  why `test_item_row_folds_...` had been failing. `tests/qml_tree.py` walks
+  `childItems()` instead.
+- **Two tests called `planImportRows` as a method.** It became a `@Property` in
+  d76f7ee, so they raised `TypeError: 'list' object is not callable`.
+- **The 한눈에 test looked for its view one frame too early.** That `Loader` is
+  `asynchronous: true`, so `overviewView` does not exist after a single
+  `processEvents()`.
+- **Three more tests asserted things Qt cannot answer where they asked.**
+  (a) `visible` is the *effective* value, multiplied down the ancestors, so the
+  ⧉ inside the compact tab Row — `visible: !win.sideBarShown`, invisible at the
+  default 1280px — reads false whatever its own binding says; the test now
+  watches the sidebar's `navPopIcon_*`, which is the pair that is standing.
+  (b) `ListView` does not destroy a delegate that scrolls out of view, it
+  **keeps it for reuse** — still in the visual tree, but with its geometry
+  frozen at whatever it last was. Taking *any* item that has `roomy` therefore
+  read a stale width: 646px at three different window widths, while the window
+  was in fact resizing perfectly. Growing and shrinking are not symmetric
+  either: 1280 → 1500 brings the rows along in one `processEvents()`, while
+  1500 → 1280 returns the list to 576 and leaves no row of that width at all.
+  The test now **loads a fresh window per width** instead of walking one
+  window up and down, keeps only rows as wide as the list is now, and takes
+  its numbers from the list rather than the window —
+  the two are not proportional (window 1280 → list 576, row 547, folded;
+  window 1500 → list 796, row 767, roomy). Narrowing further is meaningless:
+  at window 560 the neighbouring columns' minimum widths squeeze the list to
+  90px, which is a collapsed layout, not a folded row.
+  (c) `test_shortcuts_are_wired` walked every child calling
+  `metaObject().className()`; with dozens of engines in one run, an earlier
+  engine's collection frees its QML type metaobjects and the leftover wrapper
+  raises `RuntimeError: libshiboken: Internal C++ object (QMetaObject) already
+  deleted`. A dead object is not this window's shortcut, so it is skipped.
+- **The ✕ (delete) button was pushed out of narrow item rows.** In
+  `ItemListPane.qml` only the name column had `Layout.fillWidth`; the
+  category chip, amount, rate, monthly and the two future-view columns had
+  a `Layout.minimumWidth` but no `fillWidth`, and Qt Quick Layouts **pin such
+  an item to its `preferredWidth` and ignore its minimum**. So in a 547px row
+  only the name shrank (to 70) while 104 + 120 + 150 stayed, and the action
+  `RowLayout` landed at x=476 in a 521px layout. Those columns now fill with
+  `Layout.maximumWidth` set to their old width: wide rows look the same,
+  narrow rows shrink every column toward its minimum (≈408 in all, fits 521).
+  This was always there; it only shows in the detached item window (minimum
+  560px), since the main window's list never gets that narrow now.
+  The test that caught it (`test_item_row_folds_…`) now loads
+  `ItemListPane` on its own at a fixed width. Run alone it **deadlocked inside
+  `engine.loadData()`**: a Python `qInstallMessageHandler` was installed, the
+  QML loader thread tried to hand it a warning and waited for the GIL, while
+  the main thread held the GIL waiting for the loader. The handler is now
+  installed only after loading (load errors come through `engine.warnings`),
+  and the test deletes its engines before their backends, which had flooded
+  stderr with `Cannot read property … of null`.
+- **▤ (record to ledger) put the wrong amount in, or nothing, and said
+  nothing either way.** `Backend._ledger_amount()` always read month **0**
+  (the plan's basis month) whatever month the ledger was set to, and fell
+  back to `once_cost()` / `once_income()`, which are date-blind totals. So a
+  salary starting next June was refused even in June ("no money this month"),
+  and a one-off income due in three months went into this month's ledger in
+  full. `_ledger_amount()` / `_ledger_date()` are replaced by
+  `_ledger_plan(it) -> (amount, date, reason)`: monthly flows are read at
+  `month_offset(basis, entry date)` of the target month; one-off flows go in
+  only in the month of their `start_date` (or every `every` months after it,
+  up to `end_date`) and on that day, and otherwise the reason names the month
+  they belong to. `importPlanToLedger()` uses the same.
+  Success was only written to `backend.status`, which shows in the main
+  window's status line; failures went to `failed`, toasted only by `Main.qml`.
+  Clicking ▤ in the detached item window therefore showed nothing at all. A
+  new `ledgerRecorded(str)` signal carries "recorded on <year> <month> <day>
+  · name amount", and `ItemWindow.qml` / `LedgerWindow.qml` now have their own
+  `Toast` listening to `failed` and `ledgerRecorded` while that window is
+  active (`Main.qml` toasts `ledgerRecorded` too).
+- **Three tests in `tests/test_backend.py` had been red since 0.24.2; all three
+  were wrong expectations, not app bugs.**
+  `test_source_row_at_maps_visible_to_real` expected the grouped view to start
+  `보유 현금, 예금, 청년도약계좌`, the order from before `CATEGORY_TREE` put
+  the income group second; `GroupedItems.lessThan()` correctly gives
+  `보유 현금, 예금, 급여`. The stale line stopped the test before its real
+  check (every visible row maps back to the right source row through
+  `sourceRowAt()`), which now runs again.
+  `test_pay_goes_in_and_out_of_every_entry_point` made an open-ended
+  `addFixed(..., start="2026-11", end="")`, which writes one entry per month
+  up to today's month, so it counted one rule entry in November and two in
+  December. It now passes `end="2026-11"`.
+  `test_import_spanning_two_years_lands_where_most_of_it_is` expected
+  `ledgerPeriod == "2026"` for five 2026-12 rows plus one 2027-01 row.
+  `applyImport()` picks the year with most rows and then shows a single month
+  if that year's rows fall in one month, so it gives `"2026-12"`: the same
+  five rows, plus a status line that names the one row in the other year. The
+  expectation now matches that.
+- **Each search keystroke, page switch or scope change warned
+  `DeprecationWarning: QSortFilterProxyModel.invalidateFilter()`** (19 in a
+  test run). `GroupedItems.set_page()` / `set_query()` / `set_scope()` set the
+  field and then called `invalidateFilter()`, deprecated since Qt 6.10. They
+  now go through `GroupedItems._refilter(change)`, which calls
+  `beginFilterChange()`, applies the change, then
+  `endFilterChange(Direction.Rows)`; on a Qt older than 6.10, which has no
+  `beginFilterChange`, it falls back to `invalidateRowsFilter()`.
+
+### 더한 것
+
+- **큰 카드 줄과 항목 목록 사이에 가름대가 생겼다.** `Main.qml` 의 `heroSplitter`
+  가 `win.heroHeight` 를 바꾼다 (기본 `heroDefault` 360, 바닥 `heroMin` 240,
+  `planListRow` 는 200 아래로 안 누른다). 두 번 누르면 기본으로. 높이는 데이터
+  파일이 아니라 창 상태 ini(`plan/heroHeight`, `Backend.heroHeight()` /
+  `saveHeroHeight()`)에 둬서, 끌어도 '저장 안 됨' 이 붙지 않는다. `HeroDash` 와
+  `SideTiles` 타일은 자르고(`clip`), 큰 카드 그래프·도넛의 최소 높이를 150 에서
+  60 으로 내려 낮춰도 카드 밖으로 넘치지 않는다.
+
+- **꺾은선을 세로로 늘였다 줄였다 할 수 있다.** `TrendChart` 의 세로 범위
+  (`loV..hiV`)는 0 과 목표를 늘 품어서, 목표가 멀면 선이 납작하게 깔렸다. 이제
+  `zoomed` / `viewLo` / `viewHi` 가 있다: 휠은 마우스가 가리키는 금액을 제자리에
+  두고 확대·축소하고(`zoomBy()`), 확대 중에 위아래로 끌면 옮겨 가며, ↕ 는 선이
+  움직이는 폭에 맞추고(`fitData()`), ⟲ 나 두 번 누르기는 전체로 돌린다
+  (`resetZoom()`). `yOf()` 는 `yLo` / `yHi` 를 읽고, 확대 안 했을 때는 그 값이
+  `loV` / `hiV` 다.
+
+- **항목 목록에 검색칸이 생겼고, 그 앞에 무엇을 뒤질지 고르는 칸이 붙었습니다.**
+  `GroupedItems` 는 이미 장(章)으로 거르는 `QSortFilterProxyModel` 이라,
+  검색어는 같은 `filterAcceptsRow` 에 조건 하나를 더한 것입니다. 고르개
+  (`Backend.ITEM_SCOPES`) 는 전체(이름+분류) · 이름 · 분류 셋이고,
+  `Backend.itemQuery` · `itemScope` · `visibleItemCount` 가 그 상태를 들고 있어
+  본 창과 떼어 낸 창이 늘 같은 것을 거릅니다. 장과 마찬가지로 **보기만 거릅니다**
+  — 검색 중에도 순 자본·요약·그래프는 모든 항목을 셉니다.
+- **`Ctrl+F` 가 지금 보고 있는 화면의 검색칸으로 갑니다.** 전에는 무조건 가계부로
+  넘어갔습니다 (`win.showLedger(); win.ledgerPane().focusSearch()`) — 검색칸이
+  거기에만 있었으니까요. 이제 `Ctrl+N` 이 이미 하던 것처럼 갈라지고, 목록을
+  떼어 놨으면 그 창을 먼저 앞으로 끌어옵니다. 안 그러면 안 보이는 창의 칸에
+  글자가 들어갑니다. 본 창의 단축키는 떼어 낸 창까지 닿지 않으므로
+  `ItemWindow` 에도 제 `Ctrl+F` 를 달았습니다.
+- **계획·가계부 탭 옆에 작은 ⧉ 가 붙어 떼어냅니다.** 계획의 ⧉ 는 항목 목록을
+  (`Ctrl+Shift+1`), 가계부의 ⧉ 는 가계부를 뗍니다 (`Ctrl+Shift+2`). '한눈에' 는
+  뗄 것이 없어서, 아이콘은 탭과 같이 만들어지되 `canPop` 이 false 라
+  `visible` 이 영영 서지 않습니다. `가계부 따로 띄우기` 글자 단추와, 탭 이름 뒤에
+  붙던 `⧉` 를 대신합니다 — 그 `⧉` 는 '가계부가 밖에 있다' 고 말만 할 뿐
+  되돌릴 수는 없었습니다. 아이콘은 마우스를 올리거나 이미 떼어낸 상태일 때만
+  서는데, 32px 탭 안에 누를 자리가 둘이면 탭을 누르려다 빗나가기 때문입니다.
+
+### 달라진 것
+
+- **오른쪽 세로 칸이 없어지고, 그 카드들은 큰 카드의 장이 됐다.** 큰 카드 줄이
+  위를 차지한 뒤 `rightFlick` 은 목록 줄 높이(약 400px)만 남아 작은 스크롤 상자가
+  됐고, 카드마다 위나 아래가 잘렸다. 목표·비중·월별 추이·시나리오 비교 카드는 이제
+  `HeroDash` 안의 4~7번째 장이다: `HeroDash` 에 `extraNames` 와
+  `default property alias extra: extraCol.data` 를 달았고, 카드마다 제 `visible` 을
+  `heroDash.slide` 에 묶었다 (테두리·바탕은 없앴다). 카드는 여전히 `Main.qml` 에
+  적혀 있어 id(`pieCard`, `chartCard`, `goalsDialog` …)가 그대로 통한다. 시나리오
+  비교는 시나리오가 둘 이상일 때만 장이 되고, 장이 사라지면 `onSlideCountChanged`
+  가 첫 장으로 옮긴다. 현금 부족 경고 카드는 어느 장을 보든 보이게 큰 카드 줄 위로
+  올렸다. 항목 목록은 시안처럼 창 폭을 다 쓴다. PNG/PDF 내보내기는 `chartCard` 를
+  뜨는데 이제 그 장이 닫혀 있을 수 있다 — `grabChart()` 가 `win.chartSlide` 를 펴고,
+  한 번 그려질 때까지(`chartGrabTimer`, 80ms) 기다려 `grabChartNow()` 로 뜬 뒤 보던
+  장으로 되돌린다.
+
+- **계획 화면이 스티치 시안 '대시보드형 (라이트)' 를 따른다.** 왼쪽 `SideBar` 자리를
+  64px 짜리 `TopBar.qml` 가 맡는다 (로고, 시나리오 알약, 파일 아이콘, ⧉ 가 늘 보이는
+  계획/가계부/한눈에 알약, 내보내기·테마·예시·전체 삭제를 담은 `⋯` 메뉴). 그 아래는
+  예전 짙은 초록 `HeroSummary` 와 오른쪽 '요약' 카드 대신 7 : 5 한 줄이 선다:
+  `HeroDash.qml` (기간 끝 순 자본, 목표 알약, 달성률과 `pendingInflow.progressWith`
+  로 센 '만기 적금 포함' 달성률, 그리고 슬라이드 셋 — `TrendChart`, 기간 요약 전부,
+  `compositionOf("월 지출")` 의 `PieChart`) 와 `SideTiles.qml` (보유 자금과 큰 갈래
+  셋, 수입 : 지출 비율 막대를 단 월 순수입, 가장 먼저 만기되는 적금과 물가 칸).
+  새로 세는 것은 없다 — 숫자는 다 원래 있던 `Backend` 속성이다. `inflationField` 는
+  `objectName` 을 그대로 가져갔다.
+- **`Main.qml` 의 좁은 창용 대체 줄을 걷어 냈다.** 제목, 탭 줄(`popIcon_*`), 시나리오
+  `Flow` 는 `!win.sideBarShown` 뒤에 숨어 있었는데, `TopBar` 가 늘 서면서 그 값이
+  `true` 로 굳어 영영 안 보이는 코드가 됐다. 그 줄들과 `sideBarShown` 을 지웠다.
+  그 `Flow` 에만 있던 복제·시나리오 삭제는 `TopBar` 의 시나리오 메뉴로 옮겼다
+  (`removeScenarioRequested` → `removeScenarioDialog`). `Theme.qml` 에는 `surf()`
+  로 파생 색을 덮어쓰는 `clarity` / `clarityDark` 모드(기본 `clarity`)와 모서리·
+  간격·움직임·글자 크기 토큰이 더해졌다.
+
+- **되돌리기 · 다시 · 저장 · 다른 이름으로 · 불러오기 · 가져오기가 왼쪽 위
+  아이콘이 되었습니다** (`↶ ↷ │ ↓ ▾ ↑ ⊕`). '다른 이름으로' 는 저장에 딸린
+  것이라 저장 옆 `▾` 로 접어 넣었습니다. 글자 단추 일곱 개가 단추 줄의 절반을
+  먹고 있었습니다. 글자는 **어느 글꼴에나 있는 것만** 골랐습니다 — 없는 글자는
+  네모(두부)로 나오는데, 아이콘이 두부가 되면 그걸로 끝입니다. `saveState` 는
+  글자 그대로 옆에 남겼습니다. 자동 저장이 도는 중인지는 툴팁에 숨길 것이
+  아닙니다.
+- **떼어 낸 목록 자리를 바꿔치우지 않고 흐리게 둡니다.** 전에는 `Main.qml` 이
+  `ItemListPane` 을 안내 `Card` 로 통째로 갈아 끼워서, 목록이 있던 자리가 텅 빈
+  판이 되었습니다. 이제 `opacity: 0.28` · `enabled: false` 로 두고 위에
+  `MouseArea` 를 덮습니다. 휠까지 먹어서 밑의 목록이 몰래 스크롤되지 않습니다.
+  무엇이 어디 있었는지 그대로 보이고, 손은 닿지 않습니다.
+
+### 고친 것
+
+- **무엇이든 고친 뒤 한눈에 보기가 느리게 열렸다.** `OverviewView.refresh()` 가
+  `Backend.overviewPlan` 을 읽고, 그것이 `peakNet` 을 읽는데, `peakNet` 은
+  `max(s.net_at(m) for m in range(0, 601))` 였다. `Plan.net_at(m)` 은 부를 때마다
+  0..m-1 개월을 처음부터 다시 더하므로 이 속성 하나가 약 18만 번 × 항목 수를
+  돌았다 — 항목 10개인 예시 계획에서 **1.09초** (Qt 없는 모델로 잰 값). 계획이
+  바뀐 뒤 들어갈 때마다 또 냈다. 이제 캐시되는 한 번 훑기 `_series()`
+  (`Plan.net_series`) 의 `max()` 를 쓴다 — 12ms, 값은 같다. `trend` 와
+  `milestones` 도 달마다 `net_at` 을 부르던 것을 `_series()` 로 바꿨다. 목표
+  카드의 '최대 …까지 모입니다' 줄도 `peakNet` 을 읽어서, 목표에 못 닿는 계획에서는
+  계획 화면도 빨라졌다.
+- **가름대를 올리면 큰 카드 줄이 글씨를 가릴 때까지 줄었다.** 바닥이 고정값
+  `heroMin`(240)이었다. 이제 `heroRow` 의 `minH = max(heroMin,
+  HeroDash.minHeight, SideTiles.implicitHeight)` 가 `Layout.minimumHeight` 이자
+  끄는 바닥이다. `HeroDash.minHeight` 는 안쪽 열의 implicit 높이 + 여백이고,
+  타일마다 `Layout.minimumHeight: implicitHeight` 를 달았다.
+
+- **옅은 색(`Theme.accentSoft` / `greenSoft` / `redSoft`)이 검게 나왔다.**
+  `soft(cur.accent)` 처럼 불렀는데 `cur.*` 는 `"#004ac6"` 같은 글자라 `.r/.g/.b`
+  가 없고, `soft()` 셈이 `NaN` 이 되어 Qt 가 검정으로 칠했다. 이제 색 속성을
+  넘긴다(`soft(accent)`, `soft(green)`, `soft(red)`). 검은 목표 알약·슬라이드
+  칩·수입 : 지출 막대 바탕이 이것이었다.
+- **기간이 0개월이면 큰 카드 그래프가 0~1개월만 그렸다.** `trendFor(backend.months)`
+  를 썼는데, 이제 '그래프' 카드와 같이 `max(12, months)` 를 쓴다.
+
+- **분류 머리줄의 `합계` 가 화면에 없는 항목까지 세던 것.**
+  `Backend.groupSummary()` 가 `self._plan.items` 를 통째로 훑는데 목록은
+  프록시가 거른 것이라, 장을 고르면 한 줄만 보이는 머리줄에 두 장을 다 더한
+  합계가 적혀 있었습니다. 이제 둘 다 `GroupedItems.accepts()` 에 물어봅니다 —
+  규칙이 있는 자리는 거기 한 군데뿐입니다.
+- **떼어 낸 목록 자리가 흐려지지 않던 것.** `opacity` 를 `ItemListPane`
+  자신에게 걸었는데, `Card.qml` 은 뜨는 길에 제 `opacity` 를 새로
+  적습니다 (`Component.onCompleted: { opacity = 1 }`). 그 **대입이 밖에서
+  건 묶음을 끊어 버립니다** — `enabled: false` 는 듣는데 opacity 는
+  1.0 에 박혀 있었습니다. 흐리게 하는 일은 감싸고 있는
+  `Item`(`itemsDimWrap`) 이 합니다.
+- **테스트가 델리게이트를 하나도 못 보던 것.** `Repeater` 와 `ListView` 는
+  델리게이트를 `setParentItem()` 으로 **보이는 트리에만** 붙여서,
+  `win.findChild()`·`findChildren()` 에는 하나도 안 잡힙니다 — 창 밑에
+  자식이 4천 개가 넘는데 `itemRow`·`popIcon_*`·`navPopIcon_*` 는 0 개였습니다.
+  `test_item_row_folds_...` 가 깨져 있던 까닭이 이것입니다.
+  `tests/qml_tree.py` 가 `childItems()` 를 걷습니다.
+- **`planImportRows` 를 함수처럼 부르는 테스트 둘.** d76f7ee 에서 `@Property`
+  가 되어 `TypeError: 'list' object is not callable` 이 났습니다.
+- **한눈에 테스트가 한 타이밍 일찍 화면을 찾던 것.** 그 `Loader` 는
+  `asynchronous: true` 라서 `processEvents()` 한 번 뒤엔 `overviewView` 가
+  아직 없습니다.
+- **Qt 가 그 자리에서는 답할 수 없는 것을 묻던 테스트 셋.**
+  (ㄱ) `visible` 은 조상까지 곱한 **결과값**입니다. 좁은 창의 탭 줄은
+  `visible: !win.sideBarShown` 이라 기본 폭 1280 에서는 줄째로 숨어 있고,
+  그 안의 ⧉ 는 제 묶음이 무엇이든 false 로 읽힙니다 — 무엇을 걸어도 통과해
+  버리는 자리였습니다. 이제 서 있는 쪽, 사이드바의 `navPopIcon_*` 을 봅니다.
+  (ㄴ) `ListView` 는 화면에서 밀려난 델리게이트를 지우지 않고 **재활용으로
+  들고 있습니다** — 보이는 트리에 그대로 달려 있는데 기하는 옛날에 멈춰
+  있습니다. 그래서 `roomy` 를 가진 것 중 아무거나 하나 집으면 묵은 폭을
+  읽습니다: 창 폭 셋에서 똑같이 646px 이 나왔고, **창은 멀쩡히 줄고
+  있었습니다.** 넓히는 것과 좁히는 것이 **대칭도 아닙니다**: 1280 → 1500 은
+  한 번의 `processEvents()` 로 줄까지 따라오는데, 1500 → 1280 은 목록만
+  576 으로 돌아오고 그 폭의 줄은 하나도 안 생깁니다. 이제 한 창을 오르내리지
+  않고 **폭마다 창을 새로 띄우며**, 지금 목록 폭과 견주어 묵은 것을
+  걸러내고, 숫자는 창이 아니라 목록에서 잡습니다 — 둘은 비례하지 않습니다
+  (창 1280 → 목록 576 ·
+  줄 547 접힘, 창 1500 → 목록 796 · 줄 767 넉넉). 더 좁히는 것은 뜻이
+  없습니다: 창 560 에서는 옆 칸들의 최소 폭에 밀려 목록이 90px 로
+  찌그러지고, 그건 접힘이 아니라 레이아웃 붕괴입니다.
+  (ㄷ) `test_shortcuts_are_wired` 가 자식을 전부 돌며
+  `metaObject().className()` 을 불렀는데, 한 판에 엔진이 수십 개 뜨는
+  모음에서는 앞선 엔진이 수거될 때 그 QML 타입의 메타오브젝트가 같이 죽고,
+  남은 껍데기를 건드리면
+  `RuntimeError: libshiboken: Internal C++ object (QMetaObject) already deleted`
+  가 납니다. 죽은 객체는 이 창의 단축키가 아니니 건너뜁니다.
+- **좁은 항목 줄에서 ✕(삭제) 단추가 줄 밖으로 밀려났습니다.**
+  `ItemListPane.qml` 에서 `Layout.fillWidth` 가 이름 칸에만 있었고, 분류
+  칩·금액·연이율·월 환산·미래 보기 두 칸은 `Layout.minimumWidth` 만 있고
+  `fillWidth` 가 없었습니다. Qt Quick 레이아웃은 그런 칸을 **`preferredWidth`
+  로 고정하고 최소 폭을 보지 않습니다.** 그래서 547px 줄에서 이름만 70 으로
+  줄고 104 + 120 + 150 은 그대로여서, 단추 `RowLayout` 이 폭 521 인
+  레이아웃의 x=476 에 놓였습니다. 이제 그 칸들도 채우게 두고
+  `Layout.maximumWidth` 를 예전 폭으로 막습니다: 넓은 줄은 똑같고, 좁은 줄은
+  모든 칸이 최소 폭 쪽으로 함께 줄어듭니다 (합쳐 약 408, 521 안에 들어감).
+  예전부터 있던 문제이고, 본 창의 목록은 이제 그만큼 좁아지지 않아 따로 띄운
+  항목 창(최소 560px)에서만 보였습니다.
+  이를 잡은 테스트(`test_item_row_folds_…`)는 이제 `ItemListPane` 만 정한
+  폭으로 띄웁니다. 이것만 따로 돌리면 **`engine.loadData()` 안에서 서로
+  막혔습니다**: 파이썬 `qInstallMessageHandler` 가 달린 채로, QML 을 읽는
+  스레드는 경고를 넘기려고 GIL 을 기다리고, GIL 을 쥔 메인 스레드는 그
+  스레드를 기다렸습니다. 이제 처리기는 불러온 뒤에 달고 (불러오는 동안의
+  오류는 `engine.warnings` 로 받음), 엔진을 backend 보다 먼저 지워서
+  `Cannot read property … of null` 이 쏟아지던 것도 없앴습니다.
+- **▤(가계부에 기록)가 엉뚱한 금액을 넣거나 아예 안 넣었고, 어느 쪽이든
+  아무 말이 없었습니다.** `Backend._ledger_amount()` 가 가계부에서 어느 달을
+  골랐든 늘 **0개월**(계획 기준일 달)로 셌고, 그래도 0 이면 날짜를 안 보는
+  총액 `once_cost()` / `once_income()` 으로 넘어갔습니다. 그래서 내년 6월에
+  시작하는 월급은 6월 가계부에서도 '이번 달에 오고 가는 돈이 없다' 로
+  거절됐고, 석 달 뒤 들어올 일시 수입은 이번 달 가계부에 통째로 들어갔습니다.
+  `_ledger_amount()` / `_ledger_date()` 를 `_ledger_plan(it) -> (금액, 날짜,
+  까닭)` 으로 바꿨습니다: 매달 오가는 돈은 넣을 달의 그 날짜가 계획의 몇
+  개월째인지(`month_offset`)로 세고, 일시 돈은 `start_date` 의 달(되풀이면
+  `every` 개월마다, `end_date` 까지)에만 그 날짜로 넣으며, 아니면 어느 달
+  돈인지 까닭에 적습니다. `importPlanToLedger()` 도 같은 것을 씁니다.
+  들어갔다는 말은 `backend.status`(본 창 아래 상태 줄)에만, 실패는 `failed`
+  로 `Main.qml` 토스트에만 떴습니다. 그래서 따로 띄운 항목 창에서 ▤ 를
+  누르면 아무것도 안 보였습니다. 새 신호 `ledgerRecorded(str)` 이
+  "가계부 ○년 ○월 ○일에 기록했습니다 · 이름 금액" 을 실어 보내고,
+  `ItemWindow.qml` · `LedgerWindow.qml` 에 제 `Toast` 를 두어 그 창이 앞에
+  있을 때 `failed` 와 `ledgerRecorded` 를 띄웁니다 (`Main.qml` 도
+  `ledgerRecorded` 를 띄움).
+- **`tests/test_backend.py` 에서 0.24.2 부터 빨갛던 테스트 셋은 모두 기댓값이
+  틀린 것이었고, 앱 버그는 아니었습니다.**
+  `test_source_row_at_maps_visible_to_real` 는 묶어 보기가
+  `보유 현금, 예금, 청년도약계좌` 로 시작하길 바랐는데, 이는 `CATEGORY_TREE`
+  가 수입 묶음을 둘째로 올리기 전의 순서입니다. `GroupedItems.lessThan()` 은
+  맞게 `보유 현금, 예금, 급여` 를 줍니다. 낡은 줄에서 멈춰 정작 볼 것
+  (보이는 줄마다 `sourceRowAt()` 이 맞는 원본을 가리키는지)까지 못 갔는데,
+  이제 다시 돕니다.
+  `test_pay_goes_in_and_out_of_every_entry_point` 는 끝 없는
+  `addFixed(..., start="2026-11", end="")` 를 만들었습니다. 이것은 오늘이 든
+  달까지 달마다 한 줄씩 적으므로 11월에는 rule 줄이 하나, 12월에는 둘이
+  됐습니다. 이제 `end="2026-11"` 을 줍니다.
+  `test_import_spanning_two_years_lands_where_most_of_it_is` 는 2026-12 다섯
+  건 + 2027-01 한 건을 가져온 뒤 `ledgerPeriod == "2026"` 을 바랐습니다.
+  `applyImport()` 는 많이 들어온 해를 고르고, 그 해 안의 줄이 한 달뿐이면 그
+  달을 보여 주므로 `"2026-12"` 를 줍니다. 보이는 것은 같은 다섯 건이고, 상태
+  줄이 다른 해의 한 건을 알려 줍니다. 기댓값을 거기에 맞췄습니다.
+- **검색 글자를 칠 때마다, 장이나 검색 범위를 바꿀 때마다
+  `DeprecationWarning: QSortFilterProxyModel.invalidateFilter()` 가 났습니다**
+  (테스트 한 번에 19개). `GroupedItems.set_page()` / `set_query()` /
+  `set_scope()` 가 값을 바꾼 뒤 Qt 6.10 에서 낡은 것이 된
+  `invalidateFilter()` 를 불렀습니다. 이제 `GroupedItems._refilter(change)` 를
+  거쳐 `beginFilterChange()` → 값 바꾸기 → `endFilterChange(Direction.Rows)`
+  순서로 부르고, `beginFilterChange` 가 없는 6.10 이전 Qt 에서는
+  `invalidateRowsFilter()` 로 갑니다.
+
+---
+
 ## 0.24.2 — 2026-12-02
 
 0.22.0 이후 세 판을 코드 리뷰해 나온 일곱 건. 전부 고치는 쪽이고 기능은 안 늘었다.
