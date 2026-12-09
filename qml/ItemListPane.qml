@@ -368,8 +368,13 @@ Card {
             Layout.fillWidth: true
             Layout.rightMargin: 12
             spacing: 8
-            Text { text: qsTr("이름"); color: Theme.textDim; font.pixelSize: 12; Layout.preferredWidth: 180 }
-            Text { text: qsTr("분류"); color: Theme.textDim; font.pixelSize: 12; Layout.preferredWidth: 110 }
+            // 이름·분류·월 환산은 줄처럼 **좁으면 줄어든다** (fillWidth + 최소·최대 폭).
+            // fillWidth 가 없으면 Qt 가 preferredWidth 로 못 박아서, 좁은 창(560)에서
+            // 머리글 합이 목록보다 넓어지고 ColumnLayout 이 목록까지 그 폭으로 늘린다.
+            Text { text: qsTr("이름"); color: Theme.textDim; font.pixelSize: 12; elide: Text.ElideRight
+                   Layout.fillWidth: true; Layout.preferredWidth: 180; Layout.maximumWidth: 180; Layout.minimumWidth: 70 }
+            Text { text: qsTr("분류"); color: Theme.textDim; font.pixelSize: 12; elide: Text.ElideRight
+                   Layout.fillWidth: true; Layout.preferredWidth: 110; Layout.maximumWidth: 110; Layout.minimumWidth: 48 }
             Text { text: qsTr("금액"); color: Theme.textDim; font.pixelSize: 12; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
             Item { implicitWidth: 36; Layout.preferredWidth: 36 }      // 줄의 통화 단추 자리
             Text {
@@ -379,7 +384,8 @@ Card {
                 visible: list.width > 614 && !pane.futureOpen
                 Layout.preferredWidth: 60; horizontalAlignment: Text.AlignRight
             }
-            Text { text: qsTr("월 환산"); color: Theme.textDim; font.pixelSize: 12; Layout.preferredWidth: 150; horizontalAlignment: Text.AlignRight }
+            Text { text: qsTr("월 환산"); color: Theme.textDim; font.pixelSize: 12; horizontalAlignment: Text.AlignRight; elide: Text.ElideLeft
+                   Layout.fillWidth: true; Layout.preferredWidth: 150; Layout.maximumWidth: 150; Layout.minimumWidth: 70 }
             Text {
                 visible: pane.futureOpen
                 text: pane.futureLabel(pane.futureMonths)

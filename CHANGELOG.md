@@ -15,6 +15,33 @@ apart.
 
 ---
 
+## 0.29.1 — 2026-12-09
+
+Fixes the item list header that 0.29.0 made too wide for narrow windows.
+
+0.29.0 에서 너무 넓어진 항목 목록 머리글을 좁은 창에 맞게 고칩니다.
+
+### Fixed
+
+- In `qml/ItemListPane.qml` the header's "이름" (180), "분류" (110) and "월 환산"
+  (150) cells had no `Layout.fillWidth`, so Qt pinned them at `preferredWidth`.
+  0.29.0 widened the header's button spacer (56 → 96) and currency slot (30 → 36),
+  which pushed the header's minimum width to about 620. In a 560-wide item
+  window that is wider than the list, so the `ColumnLayout` stretched the list and
+  its rows to match and the ✕ button could be clipped. Those three cells now use
+  `fillWidth` with the same minimum/maximum widths as the row (70–180, 48–110,
+  70–150). Caught by `test_item_row_folds_its_narrow_columns_instead_of_pushing_the_delete_button_out`.
+
+### 고친 것
+
+- `qml/ItemListPane.qml` 머리글의 '이름'(180)·'분류'(110)·'월 환산'(150) 칸에
+  `Layout.fillWidth` 가 없어 Qt 가 `preferredWidth` 로 못 박았다. 0.29.0 에서 머리글
+  끝 단추 자리(56 → 96)와 통화 자리(30 → 36)를 늘리자 머리글 최소 폭이 약 620 이
+  되어, 폭 560 인 항목 창에서 목록보다 넓어졌다. 그러자 `ColumnLayout` 이 목록과
+  줄까지 그 폭으로 늘려 ✕ 단추가 잘릴 수 있었다. 세 칸을 줄과 같은 최소·최대 폭
+  (70–180, 48–110, 70–150)의 `fillWidth` 로 바꿨다.
+  `test_item_row_folds_its_narrow_columns_instead_of_pushing_the_delete_button_out` 이 잡았다.
+
 ## 0.29.0 — 2026-12-09
 
 Change one item's currency straight from the list; the amount is converted when
