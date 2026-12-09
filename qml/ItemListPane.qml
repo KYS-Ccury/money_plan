@@ -351,6 +351,7 @@ Card {
             Text { text: qsTr("금액"); color: Theme.textDim; font.pixelSize: 12; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
             Text {
                 text: qsTr("연이율"); color: Theme.textDim; font.pixelSize: 12
+                fontSizeMode: Text.HorizontalFit; minimumPixelSize: 8; elide: Text.ElideRight
                 // 줄과 같은 눈금 (줄 폭 = 목록 폭 − 14)
                 visible: list.width > 614 && !pane.futureOpen
                 Layout.preferredWidth: 64; horizontalAlignment: Text.AlignRight
@@ -435,9 +436,9 @@ Card {
                         elide: Text.ElideRight
                     }
                     Rectangle {
-                        width: cntText.implicitWidth + 12; height: 18; radius: 9
+                        implicitWidth: Math.max(18, cntText.implicitWidth + 12); implicitHeight: 18; radius: 9
                         color: Theme.accentSoft
-                        Text { id: cntText; anchors.centerIn: parent; text: qsTr("%1개").arg(secHeader.info.count); color: Theme.text; font.pixelSize: 10 }
+                        Text { id: cntText; anchors.centerIn: parent; text: secHeader.info.count; color: Theme.text; font.pixelSize: 10 }
                     }
                     Item { Layout.fillWidth: true }
                     Text { text: qsTr("합계 %1").arg(backend.won(secHeader.info.total, backend.uiRev)); color: Theme.text; font.pixelSize: 12 }

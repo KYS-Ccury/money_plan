@@ -128,6 +128,7 @@ class ItemListModel(QAbstractListModel):
     AsAssetRole = Qt.ItemDataRole.UserRole + 32     # 보증금을 자산으로 보아 순 자본에 넣는가
     PageRole = Qt.ItemDataRole.UserRole + 33        # 어느 장(페이지)에 둔 항목인가
     WarnRole = Qt.ItemDataRole.UserRole + 34        # 줄에 띄울 경고 ("" = 없음)
+    CurrencyRole = Qt.ItemDataRole.UserRole + 35    # 항목 통화 ("" = 기준 통화)
 
     _ROLES = {
         NameRole: b"name",
@@ -164,6 +165,7 @@ class ItemListModel(QAbstractListModel):
         AsAssetRole: b"asAsset",
         PageRole: b"page",
         WarnRole: b"warn",
+        CurrencyRole: b"currency",
     }
 
     def __init__(self, plan: Plan, parent: QObject | None = None):
@@ -181,6 +183,26 @@ class ItemListModel(QAbstractListModel):
         if not index.isValid() or not (0 <= index.row() < len(self._plan.items)):
             return None
         it = self._plan.items[index.row()]
+        if role == self.CurrencyRole:
+            return it.currency
+        if not it.currency or role not in (self.AmountTextRole, self.SubTextRole, self.MonthlyTextRole):
+            return self._data(it, index, role)
+        # 다른 통화 항목: 그 항목의 숫자는 그 통화로 적고, 아래 줄에 기준 통화 값을 붙인다
+        with i18n.using_currency(it.currency):
+            text = self._data(it, index, role)
+        if role == self.SubTextRole:
+            text = "  ·  ".join(x for x in (self._fx_note(it), text) if x)
+        return text
+
+    def _fx_note(self, it: Item) -> str:
+        """'1 USD = 1,380원 · ≈ 4,140,000원' 또는 환율이 없다는 경고."""
+        r = self._plan.rate_for(it.currency)
+        if r is None:
+            return tr("⚠ {cur} 환율이 없어 계산에서 빠졌습니다").format(cur=it.currency)
+        return tr("1 {cur} = {rate}  ·  ≈ {amount}").format(
+            cur=it.currency, rate=won(r), amount=won(it.amount * r))
+
+    def _data(self, it: Item, index: QModelIndex, role: int):
         if role == self.NameRole:
             return it.name
         if role == self.CategoryRole:
@@ -1017,9 +1039,84 @@ class Backend(QObject):
         """메뉴에 보일 통화들: [{code, symbol}]."""
         return [{"code": c, "symbol": s} for c, s in i18n.CURRENCIES]
 
+    # ---- 환율 (시나리오마다) ----
+    ratesChanged = Signal()
+
+    def _after_rates(self) -> None:
+        """환율·통화가 바뀌었다 — 숫자와 항목 줄을 다시 그린다."""
+        self._summary_changed()
+        self._items.refresh_all()
+        self.ratesChanged.emit()
+
+    @Property("QVariantList", notify=ratesChanged)
+    def rates(self) -> list[dict]:
+        """환율 창의 줄: 기준 통화를 뺀 통화마다
+        [{code, symbol, rate(0 = 안 정함), used(그 통화를 쓰는 항목 수)}]."""
+        used: dict[str, int] = {}
+        for it in self._plan.items:
+            if it.currency:
+                used[it.currency] = used.get(it.currency, 0) + 1
+        return [{"code": c, "symbol": s, "rate": float(self._plan.rates.get(c, 0.0)),
+                 "used": used.get(c, 0)}
+                for c, s in i18n.CURRENCIES if c != self._ws.currency]
+
+    @Property(int, notify=ratesChanged)
+    def unratedCount(self) -> int:
+        """환율이 없어 계산에서 빠진 항목 수 (경고용)."""
+        return len(self._plan.unrated)
+
+    @Slot(str, float)
+    @undoable("환율 바꾸기")
+    def setRate(self, code: str, rate: float) -> None:
+        """이 시나리오의 환율: 1 code = rate (기준 통화). 0 이하면 지운다."""
+        code = (code or "").strip().upper()
+        if code not in i18n.CURRENCY_CODES or code == self._ws.currency:
+            return
+        rate = float(rate or 0)
+        if rate > 0:
+            if self._plan.rates.get(code) == rate:
+                return
+            self._plan.rates[code] = rate
+            self._set_status(tr("환율: 1 {cur} = {rate}").format(cur=code, rate=won(rate)))
+        else:
+            if code not in self._plan.rates:
+                return
+            del self._plan.rates[code]
+            self._set_status(tr("{cur} 환율을 지웠습니다").format(cur=code))
+        self._after_rates()
+
+    @Slot(str, result=float)
+    def rateOf(self, code: str) -> float:
+        """1 code 가 기준 통화로 얼마인가 (기준 통화면 1, 안 정했으면 0)."""
+        code = (code or "").strip().upper()
+        if not code or code == self._ws.currency:
+            return 1.0
+        return float(self._plan.rates.get(code, 0.0) or 0.0)
+
+    @Slot(int, result=str)
+    def itemCurrency(self, row: int) -> str:
+        items = self._plan.items
+        return items[row].currency if 0 <= row < len(items) else ""
+
+    @Slot(str, int, result=str)
+    @Slot(str, result=str)
+    def unitOf(self, code: str, _rev: int = 0) -> str:
+        """금액 칸 옆 단위 글자. 비우면 기준 통화."""
+        return i18n.unit(code or None)
+
+    @Slot(float, str, int, result=str)
+    @Slot(float, str, result=str)
+    def wonIn(self, v: float, code: str, _rev: int = 0) -> str:
+        """그 통화로 적은 돈. 비우면 기준 통화 (won 과 같다)."""
+        with i18n.using_currency(code):
+            return won(v)
+
     @Slot(str)
     def setLanguage(self, code: str) -> None:
-        """화면 언어를 바꾸고 창 설정에 적어 둔다 (데이터 파일은 건드리지 않는다)."""
+        """화면 언어를 바꾸고 창 설정에 적어 둔다.
+
+        **언어만 바꾼다** — 통화(기준 통화·항목 통화)는 건드리지 않는다. 한국 사람이
+        영어 화면을 써도 돈은 원화일 수 있고, 해외 수입은 항목마다 통화를 고른다."""
         if not i18n.set_language(code):
             return
         st = QSettings(str(_window_file()), QSettings.Format.IniFormat)
@@ -1037,7 +1134,9 @@ class Backend(QObject):
         if code not in i18n.CURRENCY_CODES or code == self._ws.currency:
             return
         self._ws.currency = code
+        self._ws.normalize_currencies()
         self._sync_currency()
+        self._after_rates()
 
     @Slot(str, int, result=str)
     @Slot(str, result=str)
@@ -1046,6 +1145,12 @@ class Backend(QObject):
         `backend.tr(name, backend.uiRev)` 처럼 uiRev 를 물려 부른다 — 언어가
         바뀌면 uiRev 가 올라 바인딩이 다시 돈다."""
         return i18n.tr(source)
+
+    @Slot(str, int, result=str)
+    @Slot(str, result=str)
+    def shown(self, name: str, _rev: int = 0) -> str:
+        """저장된 시나리오·장 이름을 보일 때 (i18n.shown). 고르기·비교에는 원래 이름을 쓴다."""
+        return i18n.shown(name)
 
     def _set_status(self, text: str) -> None:
         self._status = text
@@ -1292,7 +1397,8 @@ class Backend(QObject):
         all_items = [i for i in self._plan.items
                      if i.category == cat
                      and self._grouped.accepts(i.name, cat.value, i.page or first)]
-        items = [i for i in all_items if i.active]       # 합계는 켜진 것만
+        # 합계는 켜진 것만, 기준 통화로 바꿔서 (환율이 없는 항목은 계산처럼 뺀다)
+        items = [c for c in (self._plan.in_base(i) for i in all_items if i.active) if c is not None]
         monthly = 0.0
         for it in items:
             net = it.monthly_net_at(0, basis)
@@ -1301,7 +1407,7 @@ class Backend(QObject):
             monthly += net
         return {
             "count": len(all_items),
-            "off": len(all_items) - len(items),
+            "off": sum(1 for i in all_items if not i.active),
             "total": sum(i.amount for i in items),
             "monthly": monthly,
             "catIndex": CATEGORY_LIST.index(cat),
@@ -1975,8 +2081,15 @@ class Backend(QObject):
         """대출 상환 방식 [{value, label}] (팝업 콤보박스용)."""
         return [{"value": k, "label": v} for k, v in REPAY_METHOD_LIST]
 
+    @Slot(float, float, str, str, str, float, str, result="QVariantMap")
     @Slot(float, float, str, str, str, float, result="QVariantMap")
-    def loanPreview(self, amount: float, rate: float, method: str,
+    def loanPreview(self, amount: float, rate: float, method: str, start_date: str, end_date: str,
+                    monthly_repay_rate: float, currency: str = "") -> dict:
+        """loanPreview 를 그 항목의 통화로 적는다."""
+        with i18n.using_currency(currency):
+            return self._loan_preview(amount, rate, method, start_date, end_date, monthly_repay_rate)
+
+    def _loan_preview(self, amount: float, rate: float, method: str,
                     start_date: str, end_date: str, monthly_repay_rate: float) -> dict:
         """팝업에서 보여줄 상환 미리보기. {method, months, needsEnd, first, last, totalInterest, text}"""
         basis = self._plan.basis
@@ -2073,90 +2186,91 @@ class Backend(QObject):
         m = max(0, int(m))
         out: list[dict] = []
         for it in self._plan.items:
-            info = CATEGORY_INFO[it.category]
-            cat = it.category
-            amount_text, tail, tone, sub_text = won(it.amount), "\u2014", "", ""
-            off = not it.active
+            with i18n.using_currency(it.currency):     # 그 항목의 숫자는 그 통화로
+                info = CATEGORY_INFO[it.category]
+                cat = it.category
+                amount_text, tail, tone, sub_text = won(it.amount), "\u2014", "", ""
+                off = not it.active
 
-            if cat == Category.CASH:
-                sub_text = tr("날짜가 없는 항목 · 그대로")
-            elif cat == Category.BANK:
-                v = it.bank_balance_at(m)
-                amount_text = won(v)
-                d = v - it.amount
-                if d > 0.5:
-                    tail, tone = "+" + won(d), "plus"
-                    sub_text = tr("이자가 붙어 불어남")
-            elif cat == Category.SAVING:
-                v = it.saving_balance_at(m, b)
-                d = v - it.saving_balance_at(0, b)
-                amount_text = won(v)
-                sub_text = (tr("잔액 {amount}").format(amount=won(v))
-                            + (" · " + tr("만기까지 묶임") if it.locked else ""))
-                if d > 0.5:
-                    tail, tone = "+" + won(d), "plus"
-            elif cat == Category.LOAN:
-                v = it.remaining_at(m, b)
-                amount_text = won(v)
-                d = v - it.remaining_at(0, b)
-                if v <= 0.5:
-                    tail, tone, sub_text = tr("다 갚음"), "plus", tr("남은 원금 없음")
-                elif d < -0.5:
-                    tail, tone, sub_text = "-" + won(-d), "plus", tr("원금이 줄어듦")
-                else:
-                    sub_text = tr("이자만 내는 중 · 잔액 그대로")
-            elif cat == Category.DEPOSIT:
-                paid = it.once_month(b)
-                r = it.return_month(b)
-                if m < paid:
-                    amount_text, tail, off = "\u2014", tr("아직"), True
-                    sub_text = tr("{n}개월 뒤 입주 · 아직 안 냄").format(n=paid - m)
-                elif r is not None and m >= r:
-                    amount_text, tail, tone = "\u2014", tr("돌려받음"), "plus"
-                    sub_text = tr("{month} 반환됨").format(month=(it.end_date or "")[:7])
-                else:
-                    tail, tone = (tr("묶임"), "warn") if it.as_asset else (tr("일시"), "warn")
-                    sub_text = (tr(it.housing_label) + " · "
-                                + (tr("순 자본에 자산으로 포함") if it.as_asset
-                                   else tr("일시 지출로 나감")))
-            elif info["shape"] in MONTHLY_SHAPES:
-                inc = it.monthly_income_at(m, b)
-                cost = it.monthly_cost_at(m, b)
-                v = inc if inc > 0 else cost
-                amount_text = won(v)
-                if m > 0:
-                    total = sum(it.monthly_income_at(k, b) + it.monthly_cost_at(k, b)
-                                for k in range(m))
-                    sub_text = (tr("{n}개월치 {amount} 들어옴") if inc > 0
-                                else tr("{n}개월치 {amount} 나감")).format(n=m, amount=won(total))
-                if inc > 0:
-                    tone = "plus"
-                elif cost > 0:
-                    tone = "minus"
-            else:                                   # 일시 지출·수입
-                times = it.count_upto(m, b)
-                flow_in = it.once_income() > 0
-                if times <= 0:
-                    first = it.first_month(b)
-                    off = True
-                    tail = tr("아직")
-                    sub_text = (tr("{n}개월 뒤").format(n=first - m) if first is not None
-                                else tr("기준일 전에 지났음"))
-                else:
-                    tail, tone = (("+" if flow_in else "-") + won(it.amount * times),
-                                  "plus" if flow_in else "minus")
-                    sub_text = (tr("{n}번 들어옴") if flow_in else tr("{n}번 나감")).format(n=times)
+                if cat == Category.CASH:
+                    sub_text = tr("날짜가 없는 항목 · 그대로")
+                elif cat == Category.BANK:
+                    v = it.bank_balance_at(m)
+                    amount_text = won(v)
+                    d = v - it.amount
+                    if d > 0.5:
+                        tail, tone = "+" + won(d), "plus"
+                        sub_text = tr("이자가 붙어 불어남")
+                elif cat == Category.SAVING:
+                    v = it.saving_balance_at(m, b)
+                    d = v - it.saving_balance_at(0, b)
+                    amount_text = won(v)
+                    sub_text = (tr("잔액 {amount}").format(amount=won(v))
+                                + (" · " + tr("만기까지 묶임") if it.locked else ""))
+                    if d > 0.5:
+                        tail, tone = "+" + won(d), "plus"
+                elif cat == Category.LOAN:
+                    v = it.remaining_at(m, b)
+                    amount_text = won(v)
+                    d = v - it.remaining_at(0, b)
+                    if v <= 0.5:
+                        tail, tone, sub_text = tr("다 갚음"), "plus", tr("남은 원금 없음")
+                    elif d < -0.5:
+                        tail, tone, sub_text = "-" + won(-d), "plus", tr("원금이 줄어듦")
+                    else:
+                        sub_text = tr("이자만 내는 중 · 잔액 그대로")
+                elif cat == Category.DEPOSIT:
+                    paid = it.once_month(b)
+                    r = it.return_month(b)
+                    if m < paid:
+                        amount_text, tail, off = "\u2014", tr("아직"), True
+                        sub_text = tr("{n}개월 뒤 입주 · 아직 안 냄").format(n=paid - m)
+                    elif r is not None and m >= r:
+                        amount_text, tail, tone = "\u2014", tr("돌려받음"), "plus"
+                        sub_text = tr("{month} 반환됨").format(month=(it.end_date or "")[:7])
+                    else:
+                        tail, tone = (tr("묶임"), "warn") if it.as_asset else (tr("일시"), "warn")
+                        sub_text = (tr(it.housing_label) + " · "
+                                    + (tr("순 자본에 자산으로 포함") if it.as_asset
+                                       else tr("일시 지출로 나감")))
+                elif info["shape"] in MONTHLY_SHAPES:
+                    inc = it.monthly_income_at(m, b)
+                    cost = it.monthly_cost_at(m, b)
+                    v = inc if inc > 0 else cost
+                    amount_text = won(v)
+                    if m > 0:
+                        total = sum(it.monthly_income_at(k, b) + it.monthly_cost_at(k, b)
+                                    for k in range(m))
+                        sub_text = (tr("{n}개월치 {amount} 들어옴") if inc > 0
+                                    else tr("{n}개월치 {amount} 나감")).format(n=m, amount=won(total))
+                    if inc > 0:
+                        tone = "plus"
+                    elif cost > 0:
+                        tone = "minus"
+                else:                                   # 일시 지출·수입
+                    times = it.count_upto(m, b)
+                    flow_in = it.once_income() > 0
+                    if times <= 0:
+                        first = it.first_month(b)
+                        off = True
+                        tail = tr("아직")
+                        sub_text = (tr("{n}개월 뒤").format(n=first - m) if first is not None
+                                    else tr("기준일 전에 지났음"))
+                    else:
+                        tail, tone = (("+" if flow_in else "-") + won(it.amount * times),
+                                      "plus" if flow_in else "minus")
+                        sub_text = (tr("{n}번 들어옴") if flow_in else tr("{n}번 나감")).format(n=times)
 
-            out.append({
-                "name": it.name + ("  " + tr("(꺼짐)") if not it.active else ""),
-                "sub": sub_text,
-                "category": cat.value,
-                "group": info["group"],
-                "amountText": amount_text,
-                "tail": tail,
-                "tone": tone,
-                "off": off,
-            })
+                out.append({
+                    "name": it.name + ("  " + tr("(꺼짐)") if not it.active else ""),
+                    "sub": sub_text,
+                    "category": cat.value,
+                    "group": info["group"],
+                    "amountText": amount_text,
+                    "tail": tail,
+                    "tone": tone,
+                    "off": off,
+                })
         return out
 
     @Slot(int, result="QVariantMap")
@@ -2233,7 +2347,7 @@ class Backend(QObject):
                    support: float = 0.0, locked: bool = False, every: int = 0,
                    ledger_category: str = "", after_tax: bool = False,
                    compound: bool = False, pay_day: int = 0,
-                   as_asset: bool = False) -> Item:
+                   as_asset: bool = False, currency: str = "") -> Item:
         cat = CATEGORY_LIST[max(0, min(cat_index, len(CATEGORY_LIST) - 1))]
         mode = CATEGORY_INFO[cat]["date_mode"]
         sd = parse_date(start_date) if mode in ("range", "once") else None   # once 면 지출일·수입일
@@ -2261,8 +2375,17 @@ class Backend(QObject):
             compound=bool(compound) and cat in INTEREST_CATEGORIES,
             # 맡겨 둔 돈으로 보는 것은 보증금·매매가에서만 뜻이 있다
             as_asset=bool(as_asset) and cat == Category.DEPOSIT,
+            # 기준 통화와 같으면 비운다 (= 기준 통화)
+            currency=("" if (currency or "").upper() == self._ws.currency
+                      or (currency or "").upper() not in i18n.CURRENCY_CODES else currency.upper()),
         )
 
+    def _warn_unrated(self, item: Item) -> None:
+        if item.currency and self._plan.rate_for(item.currency) is None:
+            self._set_status(tr("{cur} 환율을 정하지 않아 '{name}' 은 계산에서 빠집니다. "
+                                "설정 → 환율에서 넣으세요.").format(cur=item.currency, name=item.name))
+
+    @Slot(str, int, float, float, bool, str, str, str, float, str, str, float, float, float, bool, int, str, bool, bool, int, bool, str)
     @Slot(str, int, float, float, bool, str, str, str, float, str, str, float, float, float, bool, int, str, bool, bool, int, bool)
     @Slot(str, int, float, float, bool, str, str, str, float, str, str, float, float, float, bool, int, str, bool, bool, int)
     @Slot(str, int, float, float, bool, str, str, str, float, str, str, float, float, float, bool, int, str, bool, bool)
@@ -2283,17 +2406,20 @@ class Backend(QObject):
                 housing_type: str = "", monthly: float = 0.0, growth: float = 0.0,
                 support: float = 0.0, locked: bool = False, every: int = 0,
                 ledger_category: str = "", after_tax: bool = False,
-                compound: bool = False, pay_day: int = 0, as_asset: bool = False) -> None:
+                compound: bool = False, pay_day: int = 0, as_asset: bool = False,
+                currency: str = "") -> None:
         item = self._make_item(name, cat_index, amount, rate, include_principal, start_date, end_date,
                                repayments_json, monthly_repay_rate, repay_method, housing_type, monthly,
                                growth, support, locked, every, ledger_category, after_tax, compound,
-                               pay_day, as_asset)
+                               pay_day, as_asset, currency)
         # 지금 펴 둔 장에 들어간다 ('전체' 를 보고 있으면 첫 장)
         page = self._grouped.page
         item.page = "" if page in ("", self._plan.first_page()) else page
         self._items.add(item)
         self._set_status(tr("추가: {name}").format(name=item.name))
+        self._warn_unrated(item)
 
+    @Slot(int, str, int, float, float, bool, str, str, str, float, str, str, float, float, float, bool, int, str, bool, bool, int, bool, str)
     @Slot(int, str, int, float, float, bool, str, str, str, float, str, str, float, float, float, bool, int, str, bool, bool, int, bool)
     @Slot(int, str, int, float, float, bool, str, str, str, float, str, str, float, float, float, bool, int, str, bool, bool, int)
     @Slot(int, str, int, float, float, bool, str, str, str, float, str, str, float, float, float, bool, int, str, bool, bool)
@@ -2314,16 +2440,18 @@ class Backend(QObject):
                    housing_type: str = "", monthly: float = 0.0, growth: float = 0.0,
                    support: float = 0.0, locked: bool = False, every: int = 0,
                    ledger_category: str = "", after_tax: bool = False,
-                   compound: bool = False, pay_day: int = 0, as_asset: bool = False) -> None:
+                   compound: bool = False, pay_day: int = 0, as_asset: bool = False,
+                   currency: str = "") -> None:
         item = self._make_item(name, cat_index, amount, rate, include_principal, start_date, end_date,
                                repayments_json, monthly_repay_rate, repay_method, housing_type, monthly,
                                growth, support, locked, every, ledger_category, after_tax, compound,
-                               pay_day, as_asset)
+                               pay_day, as_asset, currency)
         old = self._plan.items[row] if 0 <= row < len(self._plan.items) else None
         item.active = old.active if old else True      # 꺼 둔 항목은 고쳐도 꺼진 채로
         item.page = old.page if old else ""            # 장도 그대로 (옮기기는 setItemPage 가 한다)
         self._items.update(row, item)
         self._set_status(tr("수정: {name}").format(name=item.name))
+        self._warn_unrated(item)
 
     @Slot(int)
     @undoable("항목 삭제")
@@ -2562,6 +2690,7 @@ class Backend(QObject):
                 ledger_category=r.get("ledgerCategory", ""),
                 as_asset=r.get("asAsset", False),
                 page=r.get("page", ""),
+                currency=("" if r.get("currency", "") == self._ws.currency else r.get("currency", "")),
             ))
         n = len(rows)
         self._plan_import, self._plan_import_info = [], {}
@@ -3379,6 +3508,10 @@ class Backend(QObject):
         고른 달이 6월이어도 '오고 가는 돈이 없다' 로 거절됐고, 석 달 뒤에 들어올
         일시 수입은 이번 달 가계부에 통째로 들어갔다. 이제 **넣을 달** 로 센다.
         """
+        conv = self._plan.in_base(it)          # 가계부는 기준 통화로 적는다
+        if conv is None:
+            return 0.0, "", tr("{cur} 환율을 정하지 않았습니다").format(cur=it.currency)
+        it = conv
         ym = self._ledger_month_key()
         b = self._plan.basis
         day = it.pay_day if it.pay_day > 0 else date.today().day
@@ -4335,8 +4468,13 @@ class Backend(QObject):
         return [{"name": n, "label": tr(n), "value": v, "share": (v / total) if total else 0.0}
                 for n, v in rows]
 
+    @Slot(float, float, int, str, result="QVariantMap")
     @Slot(float, float, int, result="QVariantMap")
-    def growthPreview(self, amount: float, growth: float, years: int) -> dict:
+    def growthPreview(self, amount: float, growth: float, years: int, currency: str = "") -> dict:
+        with i18n.using_currency(currency):
+            return self._growth_preview(amount, growth, years)
+
+    def _growth_preview(self, amount: float, growth: float, years: int) -> dict:
         """해마다 growth% 씩 오르면 years 년 뒤에 얼마가 되는지. {amount, text}"""
         years = max(1, min(40, int(years)))
         later = max(0.0, amount) * ((1.0 + max(0.0, growth) / 100.0) ** years)
@@ -4413,3 +4551,4 @@ class Backend(QObject):
         self._summary_changed()
         self.itemsChanged.emit()
         self.scenariosChanged.emit()
+        self.ratesChanged.emit()

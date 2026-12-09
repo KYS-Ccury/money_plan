@@ -18,6 +18,8 @@
 from __future__ import annotations
 
 import json
+import re
+from contextlib import contextmanager
 from pathlib import Path
 
 LOCALE_DIR = Path(__file__).resolve().parent / "locales"
@@ -117,6 +119,22 @@ def tr(source: str) -> str:
     return lookup(source) or source
 
 
+_SCENARIO_N = re.compile(r"^시나리오 (\d+)$")
+
+
+def shown(name: str) -> str:
+    """파일에 저장된 이름을 화면에 보일 때. 저장값은 건드리지 않는다.
+
+    한국어로 만들어 둔 기본 이름 — "시나리오 1", 첫 장 "기본" — 만 화면 말로 옮기고,
+    사람이 지은 이름은 카탈로그에 없으니 그대로 나온다."""
+    if not name or _lang == "ko":
+        return name or ""
+    m = _SCENARIO_N.match(name)
+    if m:
+        return f"{tr('시나리오')} {m.group(1)}"
+    return lookup(name) or name
+
+
 # ---------------------------------------------------------------- 통화
 def default_currency(code: str | None = None) -> str:
     return DEFAULT_CURRENCY.get(code or _lang, "USD")
@@ -134,6 +152,23 @@ def set_currency(code: str) -> bool:
         return False
     _currency = code
     return True
+
+
+@contextmanager
+def using_currency(code: str | None):
+    """이 안에서만 돈을 code 통화로 적는다 (항목 하나를 그 항목의 통화로 보일 때).
+
+    비었거나 모르는 코드면 아무것도 바꾸지 않는다 — 기준 통화 그대로."""
+    global _currency
+    code = (code or "").strip().upper()
+    if code not in CURRENCY_CODES or code == _currency:
+        yield
+        return
+    old, _currency = _currency, code
+    try:
+        yield
+    finally:
+        _currency = old
 
 
 def symbol(code: str | None = None) -> str:

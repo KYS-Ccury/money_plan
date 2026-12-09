@@ -28,6 +28,7 @@ Rectangle {
     signal renameRequested(int index, string name)
     signal removeScenarioRequested()
     signal settingsRequested()
+    signal ratesRequested()
 
     // 왼쪽 아이콘 줄
     signal undoRequested()
@@ -166,7 +167,7 @@ Rectangle {
                         }
                         Text {
                             text: backend.scenarioNames.length > 0
-                                  ? backend.scenarioNames[backend.activeScenario] : qsTr("시나리오")
+                                  ? backend.shown(backend.scenarioNames[backend.activeScenario], backend.uiRev) : qsTr("시나리오")
                             color: Theme.text
                             font.pixelSize: Theme.szLabel
                             font.bold: true
@@ -255,6 +256,71 @@ Rectangle {
                                   + (backend.autosaveOn
                                      ? qsTr("고치고 몇 초 지나면 저절로 저장합니다.")
                                      : qsTr("아직 저장한 파일이 없어 자동 저장이 꺼져 있습니다. 한 번 저장하면 켜집니다."))
+                }
+            }
+
+            Sep {}
+
+            // ── 설정 · 언어/통화 ──
+            // 예전에는 오른쪽 끝의 글자 없는 ⋯ 하나 안에 있어서 찾기 어려웠다.
+            // 글자로 세우고, 지금 언어와 통화가 늘 보이게 한다.
+            RowLayout {
+                spacing: Theme.padXs
+                Rectangle {
+                    id: setChip
+                    objectName: "moreButton"
+                    implicitHeight: 28
+                    implicitWidth: setLabel.implicitWidth + Theme.padSm * 2
+                    radius: Theme.radiusPill
+                    color: setHover.hovered ? Theme.rowHover : Theme.row
+                    border.width: 1
+                    border.color: Theme.cardBorder
+                    Behavior on color { ColorAnimation { duration: Theme.fast } }
+                    Text {
+                        id: setLabel
+                        anchors.centerIn: parent
+                        text: "⚙  " + qsTr("설정") + (backend.unratedCount > 0 ? "  ⚠" : "") + "  ▾"
+                        font.pixelSize: Theme.szLabel
+                        font.bold: true
+                        color: setHover.hovered ? Theme.text : Theme.textDim
+                    }
+                    HoverHandler { id: setHover }
+                    TapHandler { onTapped: moreMenu.popup(setChip, 0, setChip.height + 4) }
+                    ToolTip.visible: setHover.hovered
+                    ToolTip.delay: 400
+                    ToolTip.text: qsTr("설정 · 예시 데이터 · 전체 삭제")
+                }
+                Rectangle {
+                    id: langChip
+                    objectName: "langCurrencyButton"
+                    // 지금 언어 이름 (그 언어로 적힌 이름: 한국어, English, 日本語…)
+                    readonly property string langName: {
+                        var l = backend.languages
+                        for (var i = 0; i < l.length; ++i)
+                            if (l[i].code === backend.language) return l[i].name
+                        return backend.language
+                    }
+                    implicitHeight: 28
+                    implicitWidth: langLabel.implicitWidth + Theme.padSm * 2
+                    radius: Theme.radiusPill
+                    color: langHover.hovered ? Theme.rowHover : Theme.row
+                    border.width: 1
+                    border.color: Theme.cardBorder
+                    Behavior on color { ColorAnimation { duration: Theme.fast } }
+                    Text {
+                        id: langLabel
+                        anchors.centerIn: parent
+                        text: langChip.langName + "  ▾"
+                        font.pixelSize: Theme.szLabel
+                        color: langHover.hovered ? Theme.text : Theme.textDim
+                    }
+                    HoverHandler { id: langHover }
+                    TapHandler { onTapped: langMenu.popup(langChip, 0, langChip.height + 4) }
+                    ToolTip.visible: langHover.hovered
+                    ToolTip.delay: 400
+                    // 못 읽는 말로 잘못 골랐을 때도 알아보게 영어를 붙인다
+                    ToolTip.text: backend.language === "en" ? "Language"
+                                  : qsTr("언어") + "  (Language)"
                 }
             }
         }
@@ -365,7 +431,7 @@ Rectangle {
 
         Item { Layout.fillWidth: true }
 
-        // ───────── 오른쪽: 파일 ▾ · ⋯ ─────────
+        // ───────── 오른쪽: 파일 ▾ ─────────
         Rectangle {
             objectName: "fileButton"
             implicitWidth: fileLabel.implicitWidth + Theme.padSm * 2
@@ -389,27 +455,6 @@ Rectangle {
             ToolTip.delay: 400
             ToolTip.text: qsTr("저장 · 불러오기 · 가져오기 · 내보내기")
         }
-        Rectangle {
-            objectName: "moreButton"
-            implicitWidth: 36
-            implicitHeight: 36
-            radius: Theme.radiusBtn
-            color: moreHover.hovered ? Theme.rowHover : Theme.row
-            border.width: 1
-            border.color: Theme.cardBorder
-            Behavior on color { ColorAnimation { duration: Theme.fast } }
-            Text {
-                anchors.centerIn: parent
-                text: "⋯"
-                font.pixelSize: Theme.szHeadlineMd
-                color: moreHover.hovered ? Theme.text : Theme.textDim
-            }
-            HoverHandler { id: moreHover }
-            TapHandler { onTapped: moreMenu.popup() }
-            ToolTip.visible: moreHover.hovered
-            ToolTip.delay: 400
-            ToolTip.text: qsTr("설정 · 예시 데이터 · 전체 삭제")
-        }
     }
 
     // ── 시나리오 메뉴 ──
@@ -420,7 +465,7 @@ Rectangle {
             delegate: MenuItem {
                 required property int index
                 required property string modelData
-                text: (backend.activeScenario === index ? "●  " : "○  ") + modelData
+                text: (backend.activeScenario === index ? "●  " : "○  ") + backend.shown(modelData, backend.uiRev)
                 onTriggered: backend.activeScenario = index
             }
         }
@@ -484,7 +529,21 @@ Rectangle {
         MenuItem { objectName: "pdfButton"; text: qsTr("PDF 로 내보내기"); onTriggered: bar.pdfRequested() }
     }
 
-    // ── ⋯ 메뉴 (설정 · 예시 데이터 · 전체 삭제) ──
+    // ── 언어 메뉴 (왼쪽의 '한국어' 칩). 언어만 바꾼다 — 통화는 설정과 항목에서 ──
+    Menu {
+        id: langMenu
+        MenuItem { text: "Language"; enabled: false }
+        Repeater {
+            model: backend.languages
+            delegate: MenuItem {
+                required property var modelData
+                text: (backend.language === modelData.code ? "●  " : "○  ") + modelData.name
+                onTriggered: backend.setLanguage(modelData.code)
+            }
+        }
+    }
+
+    // ── 설정 메뉴 (설정 · 예시 데이터 · 전체 삭제) ──
     Menu {
         id: moreMenu
         MenuItem { objectName: "themeButton"; text: qsTr("설정 · 바탕색"); onTriggered: bar.settingsRequested() }
@@ -504,7 +563,7 @@ Rectangle {
         // 통화 — 숫자는 그대로 두고 표시만 바꾼다 (환율 계산 없음). 계획 파일에 적힌다.
         Menu {
             objectName: "currencyMenu"
-            title: qsTr("통화") + "  (" + backend.currency + ")"
+            title: qsTr("기준 통화 (%1)").arg(backend.currency)
             Repeater {
                 model: backend.currencies
                 delegate: MenuItem {
@@ -515,6 +574,7 @@ Rectangle {
                 }
             }
         }
+        MenuItem { objectName: "ratesButton"; text: qsTr("환율…"); onTriggered: bar.ratesRequested() }
         MenuSeparator {}
         MenuItem { text: qsTr("예시 데이터 넣기"); onTriggered: bar.sampleRequested() }
         // 배포본에 함께 담긴 Qt·파이썬·라이브러리의 라이선스 (LGPL 이 '보이게 알려라' 고 한다)

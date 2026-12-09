@@ -19,7 +19,7 @@ from openpyxl.utils import get_column_letter
 
 from datetime import date
 
-from .i18n import money, tr, unit
+from .i18n import currency, money, tr, unit, using_currency
 from .model import CATEGORY_INFO, REPAY_METHODS, Category, Plan, add_months, month_offset
 
 WON = '#,##0"원"'          # 한국어·원화일 때의 꼴. 내보낼 때는 `_money_format()` 을 쓴다
@@ -249,14 +249,16 @@ def export_plan(plan: Plan, path: str | Path, scenarios: list[Plan] | None = Non
     _header(ws, 1, ["이름", "분류", "금액", "연이율(%)", "원금 자본 포함", "시작일", "종료일",
                     "상환 방식", "첫 달 상환액", "총 이자", "중도 상환", "월 환산(0개월)", "연 상승률(%)",
                     "월 지원금", "만기까지 묶임", "받는 날", "복리", "세후 이자", "가계부 분류", "켜짐",
-                    "자산으로 포함", "되풀이", "장(페이지)"])
+                    "자산으로 포함", "되풀이", "장(페이지)", "통화"])
     basis = plan.basis
     for r, it in enumerate(plan.items, start=2):
         info = CATEGORY_INFO[it.category]
+        with using_currency(it.currency):
+            IW = _money_format()        # noqa: N806 — 이 항목 통화의 금액 형식
         reps = ", ".join(f"{x['date']} {x['amount']:,.0f}원" for x in it.repayments)
         ws.cell(row=r, column=1, value=it.name if it.active else f"{it.name} (꺼짐)")
         ws.cell(row=r, column=2, value=f"{it.category.value} ({it.housing_label})" if it.is_housing else it.category.value)
-        ws.cell(row=r, column=3, value=it.amount).number_format = WON
+        ws.cell(row=r, column=3, value=it.amount).number_format = IW
         ws.cell(row=r, column=4, value=it.rate if info["uses_rate"] else None)
         is_loan = it.category == Category.LOAN
         ws.cell(row=r, column=5, value=("예" if it.include_principal else "아니오") if is_loan else None)
@@ -272,12 +274,12 @@ def export_plan(plan: Plan, path: str | Path, scenarios: list[Plan] | None = Non
                 label += f" ({it.monthly_repay_rate:g}%)"
             start_m, _ = it.active_range(basis)
             ws.cell(row=r, column=8, value=label)
-            ws.cell(row=r, column=9, value=it.payment_at(start_m, basis)).number_format = WON
-            ws.cell(row=r, column=10, value=it.total_interest(basis) or None).number_format = WON
+            ws.cell(row=r, column=9, value=it.payment_at(start_m, basis)).number_format = IW
+            ws.cell(row=r, column=10, value=it.total_interest(basis) or None).number_format = IW
         ws.cell(row=r, column=11, value=reps or None)
-        ws.cell(row=r, column=12, value=it.monthly_net_at(0, basis)).number_format = WON
+        ws.cell(row=r, column=12, value=it.monthly_net_at(0, basis)).number_format = IW
         ws.cell(row=r, column=13, value=it.growth or None)
-        ws.cell(row=r, column=14, value=it.support or None).number_format = WON
+        ws.cell(row=r, column=14, value=it.support or None).number_format = IW
         # 아래 칸들은 **되읽기 위한** 칸이다. 비워 두면 가져올 때 기본값으로 돌아가
         # 버리므로, 그 분류에서 뜻이 있는 설정이면 '예/아니오' 로 또렷이 적는다.
         ws.cell(row=r, column=15, value=("예" if it.locked else "아니오")
@@ -293,6 +295,8 @@ def export_plan(plan: Plan, path: str | Path, scenarios: list[Plan] | None = Non
         # 되풀이 주기와 장은 '다시 읽기 위한' 칸이다 — 없으면 왕복에서 조용히 사라진다
         ws.cell(row=r, column=22, value=(f"{it.every}개월마다" if it.every else None))
         ws.cell(row=r, column=23, value=it.page or None)
+        # 통화도 되읽기 위한 칸이다 (비어 있으면 기준 통화로 읽는다)
+        ws.cell(row=r, column=24, value=it.currency or currency())
     _autowidth(ws)
 
     # ---------------------------------------------------------- 월별 추이 (+ 선 그래프)

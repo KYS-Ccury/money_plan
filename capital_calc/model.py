@@ -313,8 +313,13 @@ class Item:
     # **기본값은 False 다** — 켜면 순 자본이 보증금만큼 올라가므로, 예전에 저장해
     # 둔 계획의 숫자가 불러오기만 해도 달라지면 안 된다.
     as_asset: bool = False
+    # 이 항목의 통화. 비어 있으면 계획의 기준 통화(Workspace.currency)다.
+    # 다른 통화면 계산할 때 그 시나리오의 환율(Plan.rates)로 기준 통화로 바꾼다
+    # — 해외에서 받는 달러 급여를 원화 계획에 넣는 경우.
+    currency: str = ""
 
     def __post_init__(self) -> None:
+        self.currency = (self.currency or "").strip().upper()
         if self.repay_method not in REPAY_METHODS:
             self.repay_method = "rate" if self.monthly_repay_rate > 0 else "bullet"
         if self.category == Category.DEPOSIT:
@@ -890,7 +895,18 @@ class Item:
     def to_dict(self) -> dict:
         d = asdict(self)
         d["category"] = self.category.value
+        if not d["currency"]:
+            del d["currency"]          # 기준 통화 항목은 예전 파일과 똑같이 적는다
         return d
+
+    def converted(self, rate: float) -> "Item":
+        """돈 칸에 환율을 곱한 사본 (기준 통화로 바꾼 것). 원본은 건드리지 않는다."""
+        from dataclasses import replace
+        return replace(
+            self, currency="",
+            amount=self.amount * rate, monthly=self.monthly * rate, support=self.support * rate,
+            repayments=[{**r, "amount": float(r.get("amount", 0) or 0) * rate} for r in self.repayments],
+        )
 
     @classmethod
     def from_dict(cls, d: dict) -> "Item":
@@ -922,7 +938,28 @@ class Item:
             compound=bool(d.get("compound", False)),
             as_asset=bool(d.get("as_asset", False)),
             page=str(d.get("page") or ""),
+            currency=_currency_code(d.get("currency")),
         )
+
+
+def _currency_code(v) -> str:
+    """파일에 적힌 통화 코드. 모르는 것은 비운다 (= 기준 통화)."""
+    from .i18n import CURRENCY_CODES
+    c = str(v or "").strip().upper()
+    return c if c in CURRENCY_CODES else ""
+
+
+def _rates_from(d) -> dict[str, float]:
+    out: dict[str, float] = {}
+    for k, v in (d or {}).items() if isinstance(d, dict) else ():
+        c = _currency_code(k)
+        try:
+            r = float(v)
+        except (TypeError, ValueError):
+            continue
+        if c and r > 0:
+            out[c] = r
+    return out
 
 
 @dataclass
@@ -1061,6 +1098,9 @@ class Plan:
     # **첫 장의 항목은 page 를 빈 값으로 들고 있다.** 그래서 이름을 바꿔도
     # 항목은 하나도 건드리지 않는다 — 이름표만 갈아 끼우는 셈이다.
     page_title: str = ""
+    # 환율: {통화 코드: 그 통화 1 이 기준 통화로 얼마인가}. 예) 기준이 원화면 {"USD": 1380}.
+    # 시나리오마다 따로 든다 — '환율이 1,500 이 되면?' 을 시나리오로 견줄 수 있게.
+    rates: dict = field(default_factory=dict)
 
     @property
     def basis(self) -> date:
@@ -1091,7 +1131,36 @@ class Plan:
         목록·저장에는 그대로 남아 있고 계산에서만 빠진다. '이 대출을 안 받으면
         어떻게 되지' 를 지웠다 다시 넣지 않고 보려고 둔 장치다.
         """
-        return [i for i in self.items if i.active]
+        out = []
+        for i in self.items:
+            if not i.active:
+                continue
+            if i.currency:                      # 다른 통화 → 기준 통화로 바꿔서 센다
+                r = self.rate_for(i.currency)
+                if r is None:                   # 환율을 안 정했으면 셀 수 없다 — 뺀다
+                    continue
+                i = i.converted(r)
+            out.append(i)
+        return out
+
+    def rate_for(self, code: str) -> float | None:
+        """그 통화 1 이 기준 통화로 얼마인가. 기준 통화("")면 1, 정하지 않았으면 None."""
+        if not code:
+            return 1.0
+        r = self.rates.get(code)
+        return float(r) if r and r > 0 else None
+
+    def in_base(self, item: "Item") -> "Item | None":
+        """항목을 기준 통화로 바꾼 사본. 환율이 없으면 None."""
+        r = self.rate_for(item.currency)
+        if r is None:
+            return None
+        return item if not item.currency else item.converted(r)
+
+    @property
+    def unrated(self) -> list["Item"]:
+        """켜져 있는데 환율이 없어 계산에서 빠진 항목."""
+        return [i for i in self.items if i.active and i.currency and self.rate_for(i.currency) is None]
 
     @property
     def off_count(self) -> int:
@@ -1361,6 +1430,7 @@ class Plan:
                        "amount": float(g.get("amount", 0) or 0)} for g in self.goals],
             "start_date": self.start_date,
             "items": [i.to_dict() for i in self.items],
+            **({"rates": dict(self.rates)} if self.rates else {}),
         }
 
     @classmethod
@@ -1377,6 +1447,7 @@ class Plan:
             name=str(d.get("name") or ""),
             pages=[str(p) for p in (d.get("pages") or []) if str(p).strip()],
             page_title=str(d.get("page_title") or ""),
+            rates=_rates_from(d.get("rates")),
         )
 
     def copy(self) -> "Plan":
@@ -1435,7 +1506,8 @@ class Workspace:
     def add(self, name: str = "") -> Plan:
         """빈 시나리오 추가 (기간·목표·기준일은 현재 시나리오 것을 따라감). 추가한 것이 활성화된다."""
         src = self.plan
-        p = Plan(months=src.months, target=src.target, start_date=src.start_date, name=name.strip() or self.new_name())
+        p = Plan(months=src.months, target=src.target, start_date=src.start_date, name=name.strip() or self.new_name(),
+                 rates=dict(src.rates))
         self.plans.append(p)
         self.active = len(self.plans) - 1
         return p
@@ -1467,6 +1539,17 @@ class Workspace:
         self.plans[index].name = name
         return True
 
+    def normalize_currencies(self) -> None:
+        """기준 통화와 같은 통화를 적어 둔 항목은 비운다(= 기준 통화). 그 환율도 지운다.
+
+        기준 통화를 바꾸거나 파일을 열 때 부른다. 안 그러면 '원화 계획 안의 원화 항목'
+        이 환율이 없다고 계산에서 빠진다."""
+        for p in self.plans:
+            for it in p.items:
+                if it.currency == self.currency:
+                    it.currency = ""
+            p.rates.pop(self.currency, None)
+
     def to_dict(self) -> dict:
         return {
             "version": 3,
@@ -1482,8 +1565,11 @@ class Workspace:
         lg = Ledger.from_dict(d.get("ledger"))
         cur = str(d.get("currency") or "KRW")       # 이 칸이 생기기 전 파일은 모두 원화였다
         if "scenarios" in d:
-            return cls([Plan.from_dict(x) for x in d.get("scenarios", [])], int(d.get("active", 0)), lg, cur)
-        return cls([Plan.from_dict(d)], 0, lg, cur)      # 구버전 파일: 계획 하나
+            ws = cls([Plan.from_dict(x) for x in d.get("scenarios", [])], int(d.get("active", 0)), lg, cur)
+        else:
+            ws = cls([Plan.from_dict(d)], 0, lg, cur)      # 구버전 파일: 계획 하나
+        ws.normalize_currencies()
+        return ws
 
     def save(self, path: str | Path) -> Path | None:
         """저장. 쓰다가 죽어도 원본이 잘리지 않게 **옆에 다 써 놓고 바꿔친다**.
@@ -1518,21 +1604,21 @@ class Workspace:
 
 
 def sample_plan() -> Plan:
-    """처음 실행 시 보여줄 예시 데이터."""
+    """처음 실행 시 보여줄 예시 데이터. 이름은 고른 언어로 (분류는 늘 그대로)."""
     p = Plan(months=12, target=30_000_000)
-    p.add(Item("보유 현금", Category.CASH, 20_000_000))
-    p.add(Item("예금 (3.5%)", Category.BANK, 10_000_000, rate=3.5))
-    p.add(Item("청년도약계좌", Category.SAVING, 200_000, rate=3.0, support=300_000, locked=True,
+    p.add(Item(tr("보유 현금"), Category.CASH, 20_000_000))
+    p.add(Item(tr("예금 (3.5%)"), Category.BANK, 10_000_000, rate=3.5))
+    p.add(Item(tr("청년도약계좌"), Category.SAVING, 200_000, rate=3.0, support=300_000, locked=True,
                start_date=p.start_date, end_date=add_months(p.basis, 60).isoformat()))
-    p.add(Item("전셋집", Category.DEPOSIT, 10_000_000, housing_type="banjeonse",
+    p.add(Item(tr("전셋집"), Category.DEPOSIT, 10_000_000, housing_type="banjeonse",
                end_date=add_months(p.basis, 24).isoformat()))
-    p.add(Item("전셋집 월세", Category.RENT, 500_000,
+    p.add(Item(tr("전셋집 월세"), Category.RENT, 500_000,
                end_date=add_months(p.basis, 24).isoformat()))
-    p.add(Item("관리비", Category.MAINT, 100_000))
-    p.add(Item("생활비 (식비·통신)", Category.FIXED, 800_000))
-    p.add(Item("신용대출 (5%)", Category.LOAN, 5_000_000, rate=5.0, start_date=p.start_date))
-    p.add(Item("급여", Category.INCOME, 2_000_000, start_date=p.start_date, growth=3.0))
-    p.add(Item("성과급", Category.INCOME_ONCE, 3_000_000, start_date=add_months(p.basis, 6).isoformat()))
+    p.add(Item(tr("관리비"), Category.MAINT, 100_000))
+    p.add(Item(tr("생활비 (식비·통신)"), Category.FIXED, 800_000))
+    p.add(Item(tr("신용대출 (5%)"), Category.LOAN, 5_000_000, rate=5.0, start_date=p.start_date))
+    p.add(Item(tr("급여"), Category.INCOME, 2_000_000, start_date=p.start_date, growth=3.0))
+    p.add(Item(tr("성과급"), Category.INCOME_ONCE, 3_000_000, start_date=add_months(p.basis, 6).isoformat()))
     return p
 
 

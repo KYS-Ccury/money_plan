@@ -27,8 +27,15 @@
     <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
   </Dependencies>
 
+  <!-- 앱이 보여 줄 수 있는 말. 스토어는 이 목록으로 '지원 언어' 를 정하고, 등록 정보도
+       이 언어들만 받는다. 맨 앞이 기본 언어다. 화면 번역은 capital_calc/locales/ 에 있다. -->
   <Resources>
     <Resource Language="ko-KR" />
+    <Resource Language="en-US" />
+    <Resource Language="ja-JP" />
+    <Resource Language="es-ES" />
+    <Resource Language="fr-FR" />
+    <Resource Language="ru-RU" />
   </Resources>
 
   <Applications>

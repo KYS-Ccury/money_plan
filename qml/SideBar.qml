@@ -207,7 +207,7 @@ Rectangle {
                         color: Theme.scenarioColor(sc.index)
                         Text {
                             anchors.centerIn: parent
-                            text: sc.modelData.length > 0 ? sc.modelData.charAt(0) : "?"
+                            text: sc.modelData.length > 0 ? backend.shown(sc.modelData, backend.uiRev).charAt(0) : "?"
                             color: "#ffffff"; font.pixelSize: 11; font.bold: true
                         }
                     }
@@ -215,7 +215,7 @@ Rectangle {
                         Layout.fillWidth: true
                         spacing: 1
                         Text {
-                            text: sc.modelData
+                            text: backend.shown(sc.modelData, backend.uiRev)
                             color: Theme.text; font.pixelSize: 11; font.bold: sc.on
                             Layout.fillWidth: true; elide: Text.ElideRight
                         }

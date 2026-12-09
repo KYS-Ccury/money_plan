@@ -91,5 +91,8 @@
   "상환 합계 %1  →  잔액 %2": "Prepaid %1  →  balance %2",
   "취소": "Cancel",
   "추가": "Add",
-  "저장": "Save"
+  "저장": "Save",
+  "기준 통화 (%1)": "Base currency (%1)",
+  "≈ %1  ·  계산은 기준 통화로 바꿔서 합니다": "≈ %1  ·  converted to the base currency for calculations",
+  "환율을 넣어야 계산에 들어갑니다": "Enter a rate to include it in the calculation"
 }

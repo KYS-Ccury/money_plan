@@ -99,5 +99,11 @@
   "지난달({month}) 내역 {n}건을 복사했습니다.": "Copied {n} entries from last month ({month}).",
   "지원 {amount}": "Subsidy {amount}",
   "채울 지출 기록이 없습니다.": "No spending records to fill from.",
-  "추가: {name}": "Added: {name}"
+  "추가: {name}": "Added: {name}",
+  "1 {cur} = {rate}  ·  ≈ {amount}": "1 {cur} = {rate}  ·  ≈ {amount}",
+  "⚠ {cur} 환율이 없어 계산에서 빠졌습니다": "⚠ No {cur} rate — left out of the calculation",
+  "환율: 1 {cur} = {rate}": "Exchange rate: 1 {cur} = {rate}",
+  "{cur} 환율을 지웠습니다": "Removed the {cur} rate",
+  "{cur} 환율을 정하지 않아 '{name}' 은 계산에서 빠집니다. 설정 → 환율에서 넣으세요.": "No {cur} rate set, so '{name}' is left out of the calculation. Add it under Settings → Exchange rates.",
+  "{cur} 환율을 정하지 않았습니다": "No {cur} rate set"
 }

@@ -134,7 +134,7 @@ Flow {
         delegate: Tab {
             required property int index
             required property string modelData
-            name: modelData
+            name: backend.shown(modelData, backend.uiRev)
             count: (backend.pageCounts[index] !== undefined) ? backend.pageCounts[index] : 0
             on: backend.activePage === modelData
             // 첫 장도 이름은 바꿀 수 있다. 다만 지울 수는 없다 —
@@ -146,7 +146,7 @@ Flow {
             onRemoveAsked: {
                 removePop.target = modelData
                 removePop.message = qsTr("'%1' 장을 지울까요?\n그 장의 항목 %2개는 '기본' 장으로 옮겨집니다 (지워지지 않습니다).")
-                                    .arg(modelData).arg(count)
+                                    .arg(backend.shown(modelData, backend.uiRev)).arg(count)
                 removePop.open()
             }
         }

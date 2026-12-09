@@ -51,6 +51,7 @@ HEADER_KEYS: list[tuple[str, tuple[str, ...]]] = [
     # '장' 한 글자는 다른 머리글에 섞여 들기 쉬워 긴 낱말로만 본다
     ("page", ("장페이지", "페이지", "시트", "page", "sheet")),
     ("note", ("메모", "비고", "note", "memo")),
+    ("currency", ("통화", "currency")),
 ]
 
 # 분류 이름을 못 알아볼 때 쓰는 낱말. 앞에 있는 것이 먼저다
@@ -262,7 +263,7 @@ def _row_dict(name: str, cat: Category, housing: str, amount: float, *, rate: fl
               after_tax: bool | None = None, repay_method: str = "", repay_rate: float = 0.0,
               repayments: list[dict] | None = None, active: bool | None = None,
               ledger_category: str = "", as_asset: bool | None = None,
-              page: str = "") -> dict:
+              page: str = "", currency: str = "") -> dict:
     """미리보기 한 줄. 분류에 뜻이 없는 값은 여기서 털어 낸다.
 
     예/아니오 설정은 **None 이면 '안 적혀 있다'** 는 뜻이라 Item 의 기본값을 쓴다
@@ -322,7 +323,17 @@ def _row_dict(name: str, cat: Category, housing: str, amount: float, *, rate: fl
         "ledgerCategory": (ledger_category or "").strip(),
         "asAsset": bool(as_asset),
         "page": (page or "").strip(),
+        "currency": _currency_or_blank(currency),
     }
+
+
+def _currency_or_blank(v: str) -> str:
+    """'USD' · 'usd' · '$' 를 코드로. 모르면 비운다 (= 기준 통화)."""
+    v = (v or "").strip()
+    for code, sym in i18n.CURRENCIES:
+        if v.upper() == code or (v and v == sym):
+            return code
+    return ""
 
 
 # ───────────────────────── 표 (머리글 있는 파일)
@@ -412,6 +423,7 @@ def rows_from_table(rows: list[list[str]], default_year: int | None = None) -> t
             active=active,
             ledger_category=_clean(cell(row, "ledger_category")),
             as_asset=parse_yesno(cell(row, "as_asset")),
+            currency=cell(row, "currency"),
         ))
     return split_rent_rows(out), problems
 

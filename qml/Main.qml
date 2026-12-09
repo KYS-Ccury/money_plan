@@ -281,6 +281,7 @@ ApplicationWindow {
 
     GoalsDialog { id: goalsDialog }
     ThemeDialog { id: themeDialog }
+    RatesDialog { id: ratesDialog }
 
     // 단축키 (창 어디서나)
     Shortcut { sequences: ["Ctrl+Z"]; onActivated: backend.undo() }
@@ -519,7 +520,7 @@ ApplicationWindow {
         id: removeScenarioDialog
         title: qsTr("시나리오 삭제")
         okText: qsTr("삭제")
-        message: qsTr("\"%1\" 시나리오와 그 안의 항목을 모두 삭제할까요?").arg(backend.scenarioNames[backend.activeScenario] || "")
+        message: qsTr("\"%1\" 시나리오와 그 안의 항목을 모두 삭제할까요?").arg(backend.shown(backend.scenarioNames[backend.activeScenario] || "", backend.uiRev))
         onAccepted: backend.removeScenario(backend.activeScenario)
     }
     Popup {
@@ -583,6 +584,7 @@ ApplicationWindow {
             onRenameRequested: (i, n) => renameDialog.openFor(i, n)
             onRemoveScenarioRequested: removeScenarioDialog.open()
             onSettingsRequested: themeDialog.start()
+            onRatesRequested: ratesDialog.start()
             onUndoRequested: backend.undo()
             onRedoRequested: backend.redo()
             onSaveRequested: backend.save()

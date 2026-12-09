@@ -15,6 +15,131 @@ apart.
 
 ---
 
+## 0.28.0 — 2026-12-09
+
+Per-item currencies with exchange rates you set yourself, settings moved to a
+labelled button, and the language packs fixed where screenshots showed Korean or
+broken layout. Switching the language no longer touches the currency.
+
+항목마다 통화를 고르고 환율을 직접 적어 계산합니다. 설정은 글자 단추로 옮겼고,
+스크린샷에서 한국어가 남거나 배치가 깨졌던 곳을 고쳤습니다. 언어를 바꿔도 통화는
+그대로입니다.
+
+### Added
+
+- **Per-item currency.** `Item.currency` (`""` = the plan's base currency,
+  `Workspace.currency`). Written to the file only when set, so plans that don't use
+  it save byte-for-byte as before. Unknown codes read as `""`.
+- **Exchange rates per scenario.** `Plan.rates = {code: base units per 1 code}`,
+  saved as `"rates"` only when non-empty; `Workspace.add()` copies the current
+  scenario's rates so "what if the dollar hits 1,500?" is a scenario comparison.
+  `Plan.live` now converts foreign items with `Item.converted(rate)` (scales
+  `amount`, `monthly`, `support` and every `repayments[].amount`) and **drops**
+  items whose rate is missing — every plan-level number (summary, charts,
+  composition, pending inflows, plan-vs-actual) goes through `live`, so they are
+  all in the base currency. `Plan.rate_for()`, `Plan.in_base()`, `Plan.unrated`.
+- `Workspace.normalize_currencies()` — an item whose currency equals the base is
+  stored as `""` and that rate is dropped; run on load and in `setCurrency()`
+  (otherwise a KRW item inside a KRW plan would be "missing a rate").
+- `i18n.using_currency(code)` — context manager that formats money in another
+  currency for the duration. Used for per-item text: `ItemsModel.data()` (amount,
+  sub text, per-month text; the sub text gets `1 USD = 1,380원 · ≈ 1,380,000원`
+  or `⚠ no USD rate`), `itemsAt()` (future view), the PDF item rows,
+  `loanPreview()` / `growthPreview()` (new optional `currency` argument).
+- Backend: `rates`, `unratedCount`, `ratesChanged`, `setRate(code, rate)`
+  (`@undoable("환율 바꾸기")`, `0` removes), `rateOf()`, `itemCurrency(row)`,
+  `unitOf()`, `wonIn()`; `addItem` / `updateItem` take a trailing `currency`
+  (stored `""` when it equals the base); `_warn_unrated()` puts a status message
+  when an item is saved without a rate. `groupSummary()` totals and
+  `_ledger_plan()` (plan → ledger) convert to the base currency first.
+- `qml/RatesDialog.qml` (⚙ 설정 → 환율…): one row per non-base currency with the
+  number of items using it. Item dialog: a currency combo under the amount, an
+  inline `1 USD = [ ] 원` field (applied with `setRate` before the item is saved),
+  units and previews in the item's currency.
+- Excel "항목" sheet: a `통화` column (24); amount cells use that currency's
+  number format. `import_plan` reads it back (`USD`, `usd` or `$`).
+- Settings are a labelled **⚙ 설정 ▾** button in the left group of the top bar
+  (was an unlabelled ⋯ at the far right), next to a **한국어 ▾** language chip.
+  The currency submenu is now **기준 통화 (KRW)**. ⚠ on the settings button when
+  `unratedCount > 0`.
+- `i18n.shown()` / `Backend.shown()` — stored default names ("시나리오 1", first
+  page "기본") are translated on screen only; user-typed names pass through.
+- `packaging/AppxManifest.xml` declares ko-KR, en-US, ja-JP, es-ES, fr-FR,
+  ru-RU; `packaging/store_listing.md` has listings and a market list per language.
+
+### Changed
+
+- `setLanguage()` changes **only** the language. 0.27.0's follow-the-language
+  currency switch on language change is gone — a Korean user reading the English
+  UI still plans in won. (A brand-new data file still starts in the language's
+  default currency.)
+
+### Fixed
+
+- `sample_plan()` / `sample_ledger()` wrote Korean item names and memos in every
+  language (they showed up in the store screenshots); they now use `tr()` — new
+  catalog `locales/<lang>/sample.json`. Ledger categories and payment methods are
+  still stored in Korean.
+- Category header count badge in `ItemListPane.qml` set `width` inside a
+  `RowLayout`, which the layout overrides with `implicitWidth` (0), so the text
+  spilled over its neighbours ("Liquidités1 éléments"). It now sets
+  `implicitWidth` and shows just the number (no "1 items").
+- Rate column header (fixed 64 px) overflowed onto "Amount" in Russian
+  ("СумГодовая ставка"); it now shrinks to fit (`fontSizeMode: HorizontalFit`).
+- Russian and Spanish used the same word for two chart tabs ("자산 추이" and
+  "기간별 추이"); start-date label shortened so it no longer elides.
+
+### 더한 것
+
+- **항목마다 통화** — `Item.currency` (`""` 이면 기준 통화 `Workspace.currency`).
+  정했을 때만 파일에 적으므로 통화를 안 쓰는 계획은 예전과 똑같이 저장된다.
+- **시나리오마다 환율** — `Plan.rates = {코드: 1 단위가 기준 통화로 얼마}`, 비어 있지
+  않을 때만 `"rates"` 로 적는다. 새 시나리오는 지금 환율을 물려받는다.
+  `Plan.live` 가 다른 통화 항목을 `Item.converted(rate)`(금액·월세·지원금·중도상환을
+  곱한 사본)로 바꿔 넣고, **환율이 없는 항목은 뺀다** — 요약·그래프·비중·기간 뒤
+  유입·계획 대비 실적이 모두 `live` 를 지나므로 전부 기준 통화가 된다.
+  `rate_for()`·`in_base()`·`unrated`.
+- `Workspace.normalize_currencies()` — 기준 통화와 같은 통화를 적은 항목은 `""` 로,
+  그 환율은 지운다. 불러올 때와 `setCurrency()` 에서 돈다.
+- `i18n.using_currency(code)` — 그 안에서만 다른 통화로 적는다. 항목 줄
+  (`ItemsModel.data()` 의 금액·아래 줄·월 환산, 아래 줄에 `1 USD = 1,380원 · ≈ …` 또는
+  환율 없음 경고), `itemsAt()`, PDF 항목 줄, `loanPreview()`/`growthPreview()`
+  (끝에 `currency` 인자) 가 그 항목의 통화로 나온다.
+- backend: `rates`·`unratedCount`·`ratesChanged`·`setRate()`(`@undoable("환율 바꾸기")`,
+  0 이면 지움)·`rateOf()`·`itemCurrency()`·`unitOf()`·`wonIn()`. `addItem`/`updateItem`
+  끝에 `currency`. 환율 없이 저장하면 상태 줄에 알린다. `groupSummary()` 합계와
+  `_ledger_plan()`(계획 → 가계부)은 기준 통화로 바꿔서 센다.
+- `qml/RatesDialog.qml` (⚙ 설정 → 환율…). 항목 대화상자에 통화 고르기와
+  `1 USD = [ ] 원` 칸(저장 전에 `setRate`), 단위·미리보기도 그 통화로.
+- 엑셀 '항목' 시트에 `통화` 칸(24번째), 금액 칸 형식도 그 통화. `import_plan` 이
+  되읽는다 (`USD`·`usd`·`$`).
+- 설정을 맨 위 줄 왼쪽의 글자 단추 **⚙ 설정 ▾** 로 옮겼다 (오른쪽 끝 ⋯ 였다).
+  옆에 **한국어 ▾** 언어 칩. 통화 메뉴 이름은 **기준 통화 (KRW)**. 환율이 없어 빠진
+  항목이 있으면 설정 단추에 ⚠.
+- `i18n.shown()`/`Backend.shown()` — 저장된 기본 이름("시나리오 1", 첫 장 "기본")은
+  화면에서만 옮긴다. 사람이 지은 이름은 그대로.
+- 매니페스트에 언어 여섯 개, `store_listing.md` 에 언어별 등록 글과 시장 목록.
+
+### 바꾼 것
+
+- `setLanguage()` 는 **언어만** 바꾼다. 0.27.0 의 '언어를 바꾸면 기본 통화도 따라감'
+  을 없앴다 — 영어 화면을 쓰는 한국 사람도 원화로 계획한다. (새 데이터 파일만 그
+  언어의 기본 통화로 시작한다.)
+
+### 고친 것
+
+- `sample_plan()`·`sample_ledger()` 가 어느 언어에서나 한국어 이름·메모를 적었다
+  (스토어 스크린샷에 그대로 나왔다). 이제 `tr()` 로 — 새 카탈로그
+  `locales/<언어>/sample.json`. 가계부 분류·결제수단은 여전히 한국어로 저장한다.
+- `ItemListPane.qml` 분류 머리줄의 개수 배지가 `RowLayout` 안에서 `width` 만 줘서
+  레이아웃이 `implicitWidth`(0)로 덮어썼다 — 글자가 옆으로 넘쳤다
+  ("Liquidités1 éléments"). `implicitWidth` 로 주고 숫자만 보인다.
+- 64px 연이율 머리글이 러시아어에서 '금액' 위로 넘쳤다 → 칸에 맞게 줄인다.
+- 러시아어·스페인어에서 두 차트 탭("자산 추이"·"기간별 추이")이 같은 말이었다.
+  잘리던 기준일 칸 이름을 줄였다.
+
+---
+
 ## 0.27.0 — 2026-12-09
 
 Language packs: the whole app — screens, popups, messages, Excel/PDF — can now be

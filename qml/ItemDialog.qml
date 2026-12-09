@@ -54,10 +54,22 @@ Popup {
     property real support: 0                // 적금 월 지원금 (청년도약계좌처럼 보태 주는 돈)
     property bool locked: false             // 만기 전까지 못 쓰는 돈으로 볼지 (적금)
     property string page: ""                // 어느 장(페이지)에 둘지 (계산과는 상관없다)
+    // 이 항목의 통화 ("" = 기준 통화). 다른 통화면 시나리오의 환율로 바꿔서 계산한다
+    property string currency: ""
+    readonly property string unitText: backend.unitOf(dlg.currency, backend.uiRev)
+    readonly property real rateValue: parseFloat(rateField.text.replace(",", ".")) || 0
+    // 이 대화상자 안의 돈은 그 항목의 통화로 적는다
+    function money(v, rev) { return backend.wonIn(v, dlg.currency, backend.uiRev) }
+    function setItemCurrency(c) {
+        dlg.currency = c || ""
+        curBox.currentIndex = Math.max(0, curBox.indexOfValue(dlg.currency))
+        var r = dlg.currency ? backend.rateOf(dlg.currency) : 0
+        rateField.text = r > 0 ? String(r) : ""
+    }
     // 주거 형태별 입력 안내 (금액 이름, 월세 사용 여부, 반환 가능 여부)
     readonly property var houseInfo: backend.housingInfo(housingType)
     // 대출 상환 미리보기 (원금·이율·방식·기간이 바뀌면 다시 계산)
-    readonly property var loanInfo: backend.loanPreview(amount, rate, repayMethod, startDate, endDate, monthlyRepayRate)
+    readonly property var loanInfo: backend.loanPreview(amount, rate, repayMethod, startDate, endDate, monthlyRepayRate, currency)
 
     modal: true
     focus: true
@@ -124,6 +136,7 @@ Popup {
         assetCheck.checked = false
         // 새 항목은 지금 펴 둔 장에 ('전체' 를 보고 있으면 첫 장)
         setPage(backend.activePage || backend.pages[0])
+        setItemCurrency("")
         repModel.clear()
         open(); nameField.forceActiveFocus()
     }
@@ -161,6 +174,7 @@ Popup {
         dlg.compound = compound === true
         assetCheck.checked = asAsset === true
         setPage(page || backend.pages[0])
+        setItemCurrency(backend.itemCurrency(row))
         loadRepayments(repayments)
         open(); nameField.forceActiveFocus()
     }
@@ -203,13 +217,15 @@ Popup {
         var method = dlg.info.isLoan ? dlg.repayMethod : ""
         var mr = (dlg.info.isLoan && dlg.repayMethod === "rate") ? monthlyRepayRate : 0
         var asset = dlg.info.canBeAsset === true && assetCheck.checked
+        if (dlg.currency !== "" && dlg.rateValue > 0 && dlg.rateValue !== backend.rateOf(dlg.currency))
+            backend.setRate(dlg.currency, dlg.rateValue)
         // 장은 숫자와 상관이 없어서 따로 옮긴다 (addItem/updateItem 은 건드리지 않는다)
         if (editRow < 0)
             backend.addItem(nameField.text, dlg.catIndexNow(), amount, rate, principalCheck.checked, sd, ed, repaymentsJson(), mr, method, ht, mo, gr, sp, lk, repeating ? dlg.every : 0, dlg.ledgerCategory, dlg.afterTax, dlg.compound,
-                           dlg.info.usesPayDay ? dlg.payDay : 0, asset)
+                           dlg.info.usesPayDay ? dlg.payDay : 0, asset, dlg.currency)
         else
             backend.updateItem(editRow, nameField.text, dlg.catIndexNow(), amount, rate, principalCheck.checked, sd, ed, repaymentsJson(), mr, method, ht, mo, gr, sp, lk, repeating ? dlg.every : 0, dlg.ledgerCategory, dlg.afterTax, dlg.compound,
-                               dlg.info.usesPayDay ? dlg.payDay : 0, asset)
+                               dlg.info.usesPayDay ? dlg.payDay : 0, asset, dlg.currency)
         backend.setItemPage(editRow < 0 ? backend.itemCount - 1 : editRow, dlg.page)
         close()
     }
@@ -307,6 +323,7 @@ Popup {
                     objectName: "itemPage"
                     Layout.preferredWidth: 180
                     model: backend.pages
+                    displayText: backend.shown(currentText, backend.uiRev)   // 값은 원래 이름 그대로
                     onActivated: dlg.page = pageBox.currentText
                 }
                 Text {
@@ -404,8 +421,61 @@ Popup {
                 value: dlg.amount
                 from: 0; to: 1000000000; stepSize: 100000
                 money: true
-                suffix: backend.currencyUnit
+                suffix: dlg.unitText
                 onEdited: (v) => dlg.amount = v
+            }
+
+            // ── 통화 (이 항목만) ──
+            // 해외에서 받는 급여처럼 다른 통화로 오가는 돈. 계산은 기준 통화로 바꿔서 한다.
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Text { text: qsTr("통화"); color: Theme.textDim; font.pixelSize: 12 }
+                ComboBox {
+                    id: curBox
+                    objectName: "itemCurrency"
+                    Layout.preferredWidth: 170
+                    textRole: "t"
+                    valueRole: "v"
+                    model: {
+                        var base = backend.currency
+                        var out = [{ v: "", t: qsTr("기준 통화 (%1)").arg(base) }]
+                        var l = backend.currencies
+                        for (var i = 0; i < l.length; i++)
+                            if (l[i].code !== base) out.push({ v: l[i].code, t: l[i].code + "  " + l[i].symbol })
+                        return out
+                    }
+                    onActivated: dlg.setItemCurrency(curBox.currentValue)
+                }
+                Text {
+                    visible: dlg.currency !== ""
+                    text: "1 " + dlg.currency + " ="
+                    color: Theme.textDim; font.pixelSize: 12
+                }
+                TextField {
+                    id: rateField
+                    objectName: "itemRate"
+                    visible: dlg.currency !== ""
+                    Layout.preferredWidth: 110
+                    horizontalAlignment: Text.AlignRight
+                    placeholderText: qsTr("환율")
+                    validator: RegularExpressionValidator { regularExpression: /^[0-9]*([.,][0-9]{0,4})?$/ }
+                }
+                Text {
+                    visible: dlg.currency !== ""
+                    text: backend.currencyUnit
+                    color: Theme.textDim; font.pixelSize: 12
+                }
+                Text {
+                    Layout.fillWidth: true
+                    visible: dlg.currency !== ""
+                    text: dlg.rateValue > 0
+                          ? qsTr("≈ %1  ·  계산은 기준 통화로 바꿔서 합니다")
+                            .arg(backend.won(dlg.amount * dlg.rateValue, backend.uiRev))
+                          : qsTr("환율을 넣어야 계산에 들어갑니다")
+                    color: dlg.rateValue > 0 ? Theme.textDim : Theme.yellow
+                    font.pixelSize: 11; wrapMode: Text.Wrap
+                }
             }
 
             // ── 매달 며칠에 오가는가 ──
@@ -456,15 +526,15 @@ Popup {
                     value: dlg.support
                     from: 0; to: 2000000; stepSize: 10000
                     money: true
-                    suffix: backend.currencyUnit
+                    suffix: dlg.unitText
                     onEdited: (v) => dlg.support = v
                 }
                 Text {
                     text: dlg.support > 0
                           ? qsTr("내 돈 %1 + 지원 %2 = 매달 %3 이 쌓입니다. 나가는 돈은 내 돈뿐이라 지원금만큼 순 자본이 늘어납니다.")
-                            .arg(backend.won(dlg.amount, backend.uiRev))
-                            .arg(backend.won(dlg.support, backend.uiRev))
-                            .arg(backend.won(dlg.amount + dlg.support, backend.uiRev))
+                            .arg(dlg.money(dlg.amount, backend.uiRev))
+                            .arg(dlg.money(dlg.support, backend.uiRev))
+                            .arg(dlg.money(dlg.amount + dlg.support, backend.uiRev))
                           : qsTr("청년도약계좌처럼 정부·회사가 보태 주는 돈이 있으면 넣으세요. 통장에는 쌓이지만 내 지갑에서는 안 나갑니다.")
                     color: dlg.support > 0 ? Theme.green : Theme.textDim
                     font.pixelSize: 11; wrapMode: Text.Wrap
@@ -513,7 +583,7 @@ Popup {
                     onEdited: (v) => dlg.growth = v
                 }
                 Text {
-                    readonly property var gp: backend.growthPreview(dlg.amount, dlg.growth, 3)
+                    readonly property var gp: backend.growthPreview(dlg.amount, dlg.growth, 3, dlg.currency)
                     text: dlg.growth > 0
                           ? qsTr("1년마다 한 번씩 오릅니다.  %1").arg(gp.text)
                           : qsTr("해마다 오르는 돈이면 상승률을 넣으세요 (급여 인상, 물가·월세 인상)")
@@ -692,7 +762,7 @@ Popup {
                     text: dlg.info.usesSupport
                           ? qsTr("이자는 넣은 달수만큼 붙습니다 (첫 회차가 가장 오래, 마지막 회차는 한 달)")
                             + (dlg.compound ? qsTr(" · 월복리") : "") + (dlg.afterTax ? qsTr(" · 세후") : "")
-                          : qsTr("월 이자: %1").arg(backend.won(backend.monthlyInterest(dlg.amount, dlg.rate)
+                          : qsTr("월 이자: %1").arg(dlg.money(backend.monthlyInterest(dlg.amount, dlg.rate)
                                                      * (dlg.afterTax ? 1 - (dlg.info.taxRate || 15.4) / 100 : 1), backend.uiRev))
                             + (dlg.afterTax ? qsTr(" (세후)") : "")
                             + (dlg.compound ? qsTr("  ·  복리라 이자를 빼지 않고 예금에 쌓습니다") : "")
@@ -851,7 +921,7 @@ Popup {
                                 }
                                 onEditingFinished: repModel.setProperty(repRow.index, "amount", parseFloat(text.replace(/,/g, "")) || 0)
                             }
-                            Text { text: backend.currencyUnit; color: Theme.textDim }
+                            Text { text: dlg.unitText; color: Theme.textDim }
                             ToolButton {
                                 text: "✕"; implicitWidth: 32
                                 Material.foreground: Theme.red
@@ -866,8 +936,8 @@ Popup {
                     text: {
                         var total = 0
                         for (var i = 0; i < repModel.count; i++) total += Number(repModel.get(i).amount) || 0
-                        return qsTr("상환 합계 %1  →  잔액 %2").arg(backend.won(total, backend.uiRev))
-                                                             .arg(backend.won(Math.max(0, dlg.amount - total), backend.uiRev))
+                        return qsTr("상환 합계 %1  →  잔액 %2").arg(dlg.money(total, backend.uiRev))
+                                                             .arg(dlg.money(Math.max(0, dlg.amount - total), backend.uiRev))
                     }
                     color: Theme.textDim; font.pixelSize: 12
                 }

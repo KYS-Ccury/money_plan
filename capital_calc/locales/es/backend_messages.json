@@ -99,5 +99,11 @@
   "지난달({month}) 내역 {n}건을 복사했습니다.": "{n} movimientos copiados del mes pasado ({month}).",
   "지원 {amount}": "Ayuda {amount}",
   "채울 지출 기록이 없습니다.": "No hay gastos registrados para rellenar.",
-  "추가: {name}": "Añadido: {name}"
+  "추가: {name}": "Añadido: {name}",
+  "1 {cur} = {rate}  ·  ≈ {amount}": "1 {cur} = {rate}  ·  ≈ {amount}",
+  "⚠ {cur} 환율이 없어 계산에서 빠졌습니다": "⚠ Sin tipo de cambio de {cur}: fuera del cálculo",
+  "환율: 1 {cur} = {rate}": "Tipo de cambio: 1 {cur} = {rate}",
+  "{cur} 환율을 지웠습니다": "Tipo de cambio de {cur} eliminado",
+  "{cur} 환율을 정하지 않아 '{name}' 은 계산에서 빠집니다. 설정 → 환율에서 넣으세요.": "No hay tipo de cambio de {cur}, así que «{name}» queda fuera del cálculo. Añádelo en Ajustes → Tipos de cambio.",
+  "{cur} 환율을 정하지 않았습니다": "No hay tipo de cambio de {cur}"
 }

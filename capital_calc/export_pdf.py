@@ -15,7 +15,7 @@ from pathlib import Path
 from PySide6.QtCore import QMarginsF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QImage, QPageLayout, QPageSize, QPainter, QPdfWriter
 
-from .i18n import tr
+from .i18n import tr, using_currency
 from .model import Plan, add_months, won
 
 # A4 한 장을 300dpi 로 그린다 (인쇄해도 깨지지 않고, 파일도 무겁지 않다)
@@ -164,19 +164,20 @@ def export_summary(plan: Plan, path: str | Path, chart_image: str | Path | None 
         page.text(tr("항목 {n}개").format(n=len(plan.items)), 13, INK, bold=True, gap=1)
         basis = plan.basis
         for it in plan.items:
-            net = it.monthly_net_at(0, basis)
-            if net:
-                tail = tr("{amount} / 달").format(amount=("+" if net > 0 else "-") + won(abs(net)))
-            elif it.once_cost():
-                tail = tr("일시 {amount}").format(amount="-" + won(it.once_cost()))
-            elif it.once_income():
-                tail = tr("일시 {amount}").format(amount="+" + won(it.once_income()))
-            else:
-                tail = tr("자본")
-            name = it.name + ("" if it.active else "  " + tr("(꺼짐)"))
-            # 분류 이름은 저장되는 열쇠라 보일 때만 옮긴다
-            page.row(f"{name}  ·  {tr(it.category.value)}", f"{won(it.amount)}   {tail}",
-                     INK if it.active else DIM)
+            with using_currency(it.currency):     # 항목 줄은 그 항목의 통화로
+                net = it.monthly_net_at(0, basis)
+                if net:
+                    tail = tr("{amount} / 달").format(amount=("+" if net > 0 else "-") + won(abs(net)))
+                elif it.once_cost():
+                    tail = tr("일시 {amount}").format(amount="-" + won(it.once_cost()))
+                elif it.once_income():
+                    tail = tr("일시 {amount}").format(amount="+" + won(it.once_income()))
+                else:
+                    tail = tr("자본")
+                name = it.name + ("" if it.active else "  " + tr("(꺼짐)"))
+                # 분류 이름은 저장되는 열쇠라 보일 때만 옮긴다
+                page.row(f"{name}  ·  {tr(it.category.value)}", f"{won(it.amount)}   {tail}",
+                         INK if it.active else DIM)
 
         page.space(4)
         page.text(tr("자본금 계산기에서 {date} 에 내보냄").format(date=date.today().isoformat()),

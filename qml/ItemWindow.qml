@@ -76,7 +76,7 @@ Window {
             spacing: 8
             Text { text: qsTr("항목 목록"); color: Theme.text; font.pixelSize: 17; font.bold: true }
             Text {
-                text: backend.scenarioNames[backend.activeScenario] || ""
+                text: backend.shown(backend.scenarioNames[backend.activeScenario] || "", backend.uiRev)
                 color: Theme.accent; font.pixelSize: 12
             }
             Text {

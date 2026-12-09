@@ -295,3 +295,63 @@ def test_backend_set_language_is_remembered_in_window_ini():
     b.setLanguage("ko")
     st.remove("appearance/language")
     st.sync()
+
+
+def test_stored_default_names_are_shown_in_the_chosen_language():
+    """파일에 한국어로 저장된 기본 이름("시나리오 1", 첫 장 "기본")은 보일 때만 옮긴다.
+    사람이 지은 이름과 한국어 화면은 그대로다."""
+    try:
+        i18n.set_language("en")
+        assert i18n.shown("시나리오 3") == "Scenario 3"
+        assert i18n.shown("기본") == "Main"
+        assert i18n.shown("우리 집 계획") == "우리 집 계획"
+        assert i18n.shown("") == ""
+        i18n.set_language("ko")
+        assert i18n.shown("시나리오 3") == "시나리오 3"
+    finally:
+        i18n.set_language("ko")
+
+
+def test_sample_data_is_built_in_the_chosen_language():
+    """예시 데이터(스토어 스크린샷에 나온다)의 이름·메모는 고른 언어로,
+    분류와 결제수단은 저장값이라 늘 한국어 그대로."""
+    from capital_calc.ledger import sample_ledger
+    from capital_calc.model import sample_plan
+    try:
+        for lang in ("en", "ja", "es", "fr", "ru"):
+            i18n.set_language(lang)
+            p = sample_plan()
+            lg = sample_ledger(p.basis)
+            hangul = re.compile(r"[가-힣]")
+            assert not [it.name for it in p.items if hangul.search(it.name)], lang
+            assert not [e.name for e in lg.entries if hangul.search(e.name)], lang
+            assert {e.category for e in lg.entries} >= {"급여", "식비"}
+        i18n.set_language("ko")
+        assert sample_plan().items[0].name == "보유 현금"
+    finally:
+        i18n.set_language("ko")
+
+
+def test_backend_language_change_leaves_the_currency_alone():
+    """언어는 언어만 바꾼다 — 원화로 쓰던 계획은 영어·일본어 화면에서도 원화다.
+    통화는 설정(기준 통화)과 항목에서만 바꾼다."""
+    from PySide6.QtCore import QSettings
+
+    from capital_calc.backend import _window_file
+
+    b = _backend()
+    try:
+        assert b.currency == "KRW"
+        b.setLanguage("en")
+        assert b.currency == "KRW" and b.won(1000) == "₩1,000"
+        assert not b.canUndo                    # 데이터는 바뀌지 않았다
+        b.setLanguage("ja")
+        assert b.currency == "KRW"
+        b.setCurrency("EUR")                    # 기준 통화는 설정에서 고른다
+        b.setLanguage("en")
+        assert b.currency == "EUR"
+    finally:
+        b.setLanguage("ko")
+        st = QSettings(str(_window_file()), QSettings.Format.IniFormat)
+        st.remove("appearance/language")
+        st.sync()

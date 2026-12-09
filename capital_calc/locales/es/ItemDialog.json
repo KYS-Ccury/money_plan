@@ -91,5 +91,8 @@
   "상환 합계 %1  →  잔액 %2": "Amortizado %1  →  saldo %2",
   "취소": "Cancelar",
   "추가": "Añadir",
-  "저장": "Guardar"
+  "저장": "Guardar",
+  "기준 통화 (%1)": "Moneda base (%1)",
+  "≈ %1  ·  계산은 기준 통화로 바꿔서 합니다": "≈ %1  ·  se convierte a la moneda base para los cálculos",
+  "환율을 넣어야 계산에 들어갑니다": "Introduce un tipo de cambio para incluirlo en el cálculo"
 }

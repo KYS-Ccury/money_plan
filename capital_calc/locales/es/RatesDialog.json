@@ -1,0 +1,7 @@
+{
+  "환율": "Tipo de cambio",
+  "다른 통화로 넣은 항목을 기준 통화(%1)로 바꿔 계산할 때 씁니다. 인터넷에서 가져오지 않으니 직접 적으세요. 시나리오마다 따로 정할 수 있습니다.": "Se usa para convertir a la moneda base (%1) los elementos introducidos en otras monedas. No se descargan de internet: introdúcelos tú. Cada escenario puede tener los suyos.",
+  "안 정함": "Sin definir",
+  "항목 %1개": "%1 elemento(s)",
+  "⚠ 항목 %1개가 계산에서 빠짐": "⚠ %1 elemento(s) fuera del cálculo"
+}
