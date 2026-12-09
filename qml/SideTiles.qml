@@ -17,10 +17,8 @@ ColumnLayout {
 
     // 6,300만 · 1.2억 처럼 짧게 (타일의 둘째 줄은 좁다)
     function man(v) {
-        var a = Math.abs(v)
-        var s = a >= 1e8 ? (a / 1e8).toFixed(a >= 1e9 ? 0 : 1).replace(/\.0$/, "") + "억"
-                         : Math.round(a / 1e4).toLocaleString(Qt.locale("ko_KR"), "f", 0) + "만"
-        return (v < 0 ? "-" : "") + s
+        // 언어마다 줄이는 법이 달라 파이썬(i18n.compact)이 만든다 — 1.2M · 630K
+        return backend.compact(v, backend.uiRev)
     }
 
     // 타일 한 장의 껍데기
@@ -57,7 +55,7 @@ ColumnLayout {
     // ───────── 1. 지금 보유 자금
     Tile {
         objectName: "tileCapital"
-        label: "지금 보유 자금"
+        label: qsTr("지금 보유 자금")
         AnimatedMoney {
             objectName: "tileCapitalValue"
             value: backend.capital
@@ -73,8 +71,8 @@ ColumnLayout {
                 var out = []
                 for (var i = 0; i < Math.min(3, parts.length); i++)
                     out.push(parts[i].label + " " + tiles.man(parts[i].value))
-                if (parts.length > 3) out.push("외 " + (parts.length - 3))
-                return out.length ? out.join(" · ") : "보유 자금 항목이 없습니다"
+                if (parts.length > 3) out.push(qsTr("외 %1").arg(parts.length - 3))
+                return out.length ? out.join(" · ") : qsTr("보유 자금 항목이 없습니다")
             }
             color: Theme.textDim
             font.pixelSize: Theme.szBodySm
@@ -85,8 +83,9 @@ ColumnLayout {
         Text {
             visible: backend.tiedCapital > 0
             Layout.fillWidth: true
-            text: "쓸 수 있는 돈 " + tiles.man(backend.capital - backend.tiedCapital)
-                  + " · 보증금에 묶인 돈 " + tiles.man(backend.tiedCapital)
+            text: qsTr("쓸 수 있는 돈 %1 · 보증금에 묶인 돈 %2")
+                  .arg(tiles.man(backend.capital - backend.tiedCapital))
+                  .arg(tiles.man(backend.tiedCapital))
             color: Theme.textDim
             font.pixelSize: Theme.szLabelSm
             elide: Text.ElideRight
@@ -96,7 +95,7 @@ ColumnLayout {
     // ───────── 2. 월 순수입 (평균)
     Tile {
         objectName: "tileMonthly"
-        label: backend.monthlyVaries ? "월 순수입 (평균)" : "월 순수입"
+        label: backend.monthlyVaries ? qsTr("월 순수입 (평균)") : qsTr("월 순수입")
         AnimatedMoney {
             value: backend.avgMonthlyNet
             prefix: backend.avgMonthlyNet >= 0 ? "+" : "-"
@@ -130,13 +129,13 @@ ColumnLayout {
         RowLayout {
             Layout.fillWidth: true
             Text {
-                text: "수입 +" + backend.won(backend.avgMonthlyIncome)
+                text: qsTr("수입 +%1").arg(backend.won(backend.avgMonthlyIncome, backend.uiRev))
                 color: Theme.green
                 font.pixelSize: Theme.szBodySm
             }
             Item { Layout.fillWidth: true }
             Text {
-                text: "지출 -" + backend.won(backend.avgMonthlyCost)
+                text: qsTr("지출 -%1").arg(backend.won(backend.avgMonthlyCost, backend.uiRev))
                 color: Theme.red
                 font.pixelSize: Theme.szBodySm
             }
@@ -145,9 +144,10 @@ ColumnLayout {
         Text {
             visible: backend.monthlyVaries && backend.months > 0
             Layout.fillWidth: true
-            text: "지금 " + (backend.monthlyNet >= 0 ? "+" : "-") + tiles.man(Math.abs(backend.monthlyNet))
-                  + " → " + backend.months + "개월째 "
-                  + (backend.lastMonthlyNet >= 0 ? "+" : "-") + tiles.man(Math.abs(backend.lastMonthlyNet))
+            text: qsTr("지금 %1 → %2개월째 %3")
+                  .arg((backend.monthlyNet >= 0 ? "+" : "-") + tiles.man(Math.abs(backend.monthlyNet)))
+                  .arg(backend.months)
+                  .arg((backend.lastMonthlyNet >= 0 ? "+" : "-") + tiles.man(Math.abs(backend.lastMonthlyNet)))
             color: Theme.textDim
             font.pixelSize: Theme.szLabelSm
             elide: Text.ElideRight
@@ -165,18 +165,19 @@ ColumnLayout {
             for (var i = 0; i < gs.length; i++) if (gs[i].kind === "saving") return gs[i]
             return gs.length ? gs[0] : null
         }
-        label: g ? g.label : "기간 뒤에 들어올 돈"
+        // g.label 은 파이썬의 `PENDING_LABELS` 값이라 `backend.tr()` 로 옮긴다
+        label: g ? backend.tr(g.label, backend.uiRev) : qsTr("기간 뒤에 들어올 돈")
 
         Text {
             visible: maturity.g !== null
-            text: maturity.g ? maturity.g.dateText + " (" + maturity.g.month + "개월 뒤)" : ""
+            text: maturity.g ? qsTr("%1 (%2개월 뒤)").arg(maturity.g.dateText).arg(maturity.g.month) : ""
             color: Theme.text
             font.pixelSize: Theme.szTitle
             font.bold: true
         }
         Text {
             visible: maturity.g !== null
-            text: maturity.g ? "+" + backend.won(maturity.g.total) : ""
+            text: maturity.g ? "+" + backend.won(maturity.g.total, backend.uiRev) : ""
             color: Theme.accent
             font.pixelSize: Theme.szHeadlineMd
             font.bold: true
@@ -191,7 +192,7 @@ ColumnLayout {
         }
         Text {
             visible: maturity.g === null
-            text: "기간이 끝난 뒤 받을 적금·보증금이 없습니다"
+            text: qsTr("기간이 끝난 뒤 받을 적금·보증금이 없습니다")
             color: Theme.textDim
             font.pixelSize: Theme.szBodySm
         }
@@ -201,7 +202,7 @@ ColumnLayout {
             Layout.fillWidth: true
             Layout.topMargin: Theme.padXs
             spacing: 6
-            Text { text: "물가"; color: Theme.textDim; font.pixelSize: Theme.szBodySm }
+            Text { text: qsTr("물가"); color: Theme.textDim; font.pixelSize: Theme.szBodySm }
             TextField {
                 id: inflationField
                 objectName: "inflationField"
@@ -221,13 +222,13 @@ ColumnLayout {
                     backend.inflation = parseFloat(text) || 0
                 }
                 ToolTip.visible: hovered; ToolTip.delay: 600
-                ToolTip.text: "연 물가 상승률. 넣으면 기간 끝의 돈이 지금 돈으로 얼마인지 보여 줍니다"
+                ToolTip.text: qsTr("연 물가 상승률. 넣으면 기간 끝의 돈이 지금 돈으로 얼마인지 보여 줍니다")
             }
             Text { text: "%"; color: Theme.textDim; font.pixelSize: Theme.szBodySm }
             Item { Layout.fillWidth: true }
             Text {
                 visible: backend.inflation > 0
-                text: "지금 돈으로 " + tiles.man(backend.netReal)
+                text: qsTr("지금 돈으로 %1").arg(tiles.man(backend.netReal))
                 color: Theme.textDim
                 font.pixelSize: Theme.szBodySm
             }

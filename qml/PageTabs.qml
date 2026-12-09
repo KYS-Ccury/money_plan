@@ -40,7 +40,7 @@ Flow {
 
         contentItem: ColumnLayout {
             spacing: 10
-            Text { text: "장 이름 바꾸기"; color: Theme.text; font.pixelSize: 15; font.bold: true }
+            Text { text: qsTr("장 이름 바꾸기"); color: Theme.text; font.pixelSize: 15; font.bold: true }
             TextField {
                 id: nameField
                 objectName: "pageNameField"
@@ -51,9 +51,9 @@ Flow {
                 Layout.fillWidth: true
                 spacing: 8
                 Item { Layout.fillWidth: true }
-                Button { text: "취소"; flat: true; onClicked: renamePop.close() }
+                Button { text: qsTr("취소"); flat: true; onClicked: renamePop.close() }
                 Button {
-                    text: "바꾸기"; highlighted: true
+                    text: qsTr("바꾸기"); highlighted: true
                     enabled: nameField.text.trim().length > 0
                     onClicked: renamePop.commit()
                 }
@@ -64,8 +64,8 @@ Flow {
     ConfirmDialog {
         id: removePop
         property string target: ""
-        title: "장 삭제"
-        okText: "장 삭제"
+        title: qsTr("장 삭제")
+        okText: qsTr("장 삭제")
         onAccepted: backend.removePage(removePop.target)
     }
 
@@ -116,14 +116,14 @@ Flow {
         }
         ToolTip.visible: tabHover.hovered; ToolTip.delay: 700
         ToolTip.text: tab.removable
-                      ? "클릭: 이 장만 보기  ·  더블클릭: 이름 바꾸기  ·  ✕: 장 삭제(항목은 첫 장으로)"
+                      ? qsTr("클릭: 이 장만 보기  ·  더블클릭: 이름 바꾸기  ·  ✕: 장 삭제(항목은 첫 장으로)")
                       : (tab.renamable
-                         ? "클릭: 이 장만 보기  ·  더블클릭: 이름 바꾸기  (첫 장은 지울 수 없습니다)"
-                         : "모든 장의 항목을 함께 봅니다")
+                         ? qsTr("클릭: 이 장만 보기  ·  더블클릭: 이름 바꾸기  (첫 장은 지울 수 없습니다)")
+                         : qsTr("모든 장의 항목을 함께 봅니다"))
     }
 
     Tab {
-        name: "전체"
+        name: qsTr("전체")
         count: backend.itemCount
         on: backend.activePage === ""
         onPicked: backend.activePage = ""
@@ -145,8 +145,8 @@ Flow {
             onRenameAsked: renamePop.openFor(modelData)
             onRemoveAsked: {
                 removePop.target = modelData
-                removePop.message = "'" + modelData + "' 장을 지울까요?\n"
-                                    + "그 장의 항목 " + count + "개는 '기본' 장으로 옮겨집니다 (지워지지 않습니다)."
+                removePop.message = qsTr("'%1' 장을 지울까요?\n그 장의 항목 %2개는 '기본' 장으로 옮겨집니다 (지워지지 않습니다).")
+                                    .arg(modelData).arg(count)
                 removePop.open()
             }
         }
@@ -154,13 +154,13 @@ Flow {
 
     Button {
         objectName: "addPageButton"
-        text: "＋ 장"
+        text: qsTr("＋ 장")
         flat: true
         implicitHeight: 30
         leftPadding: 10; rightPadding: 10
         font.pixelSize: 12
         onClicked: backend.addPage()
         ToolTip.visible: hovered; ToolTip.delay: 500
-        ToolTip.text: "새 장을 만듭니다. 항목을 나눠 담아 두는 묶음일 뿐이라 숫자는 바뀌지 않습니다"
+        ToolTip.text: qsTr("새 장을 만듭니다. 항목을 나눠 담아 두는 묶음일 뿐이라 숫자는 바뀌지 않습니다")
     }
 }

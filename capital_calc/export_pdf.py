@@ -15,6 +15,7 @@ from pathlib import Path
 from PySide6.QtCore import QMarginsF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QImage, QPageLayout, QPageSize, QPainter, QPdfWriter
 
+from .i18n import tr
 from .model import Plan, add_months, won
 
 # A4 한 장을 300dpi 로 그린다 (인쇄해도 깨지지 않고, 파일도 무겁지 않다)
@@ -96,85 +97,90 @@ def export_summary(plan: Plan, path: str | Path, chart_image: str | Path | None 
     writer.setPageMargins(QMarginsF(MARGIN_MM, MARGIN_MM, MARGIN_MM, MARGIN_MM),
                           QPageLayout.Unit.Millimeter)
     writer.setResolution(DPI)
-    writer.setTitle(f"자본금 계산기 — {plan.name}")
+    writer.setTitle(f"{tr('자본금 계산기')} — {plan.name}")
 
     s = plan.summary()
     n = plan.months
+
+    def later(m: int) -> str:
+        """'2027년 3월 (14개월 뒤)'."""
+        d = add_months(plan.basis, m)
+        return tr("{when} ({m}개월 뒤)").format(when=tr("{y}년 {m}월").format(y=d.year, m=d.month), m=m)
+
     painter = QPainter(writer)
     try:
         page = _Page(painter, painter.viewport().width(), painter.viewport().height())
 
-        page.text("자본금 계산기", 20, INK, bold=True, gap=0)
-        page.text(f"{plan.name}  ·  기준일 {plan.start_date}  ·  {n}개월 "
-                  f"({add_months(plan.basis, n).isoformat()} 까지)", 10, DIM, gap=2)
+        page.text(tr("자본금 계산기"), 20, INK, bold=True, gap=0)
+        page.text(f"{plan.name}  ·  " + tr("기준일 {date}").format(date=plan.start_date) + "  ·  "
+                  + tr("{n}개월 ({end} 까지)").format(n=n, end=add_months(plan.basis, n).isoformat()),
+                  10, DIM, gap=2)
         page.rule()
 
-        page.text("요약", 13, INK, bold=True, gap=1)
-        page.row("보유 자금 (지금)", won(s.capital), GREEN)
-        page.row(f"{n}개월 후 보유 자금", won(plan.capital_at(n)), GREEN)
-        page.row("일시 지출", "-" + won(s.once_cost), RED)
-        page.row("일시 수입", "+" + won(s.once_income), GREEN)
-        page.row("월 지출 (평균)", "-" + won(s.avg_cost), RED)
-        page.row("월 수입 (평균)", "+" + won(s.avg_income), GREEN)
-        page.row(f"{n}개월 필요 자금", "-" + won(s.required), RED)
-        page.row(f"{n}개월 수입", "+" + won(s.period_income), GREEN)
+        page.text(tr("요약"), 13, INK, bold=True, gap=1)
+        page.row(tr("보유 자금 (지금)"), won(s.capital), GREEN)
+        page.row(tr("{n}개월 후 보유 자금").format(n=n), won(plan.capital_at(n)), GREEN)
+        page.row(tr("일시 지출"), "-" + won(s.once_cost), RED)
+        page.row(tr("일시 수입"), "+" + won(s.once_income), GREEN)
+        page.row(tr("월 지출 (평균)"), "-" + won(s.avg_cost), RED)
+        page.row(tr("월 수입 (평균)"), "+" + won(s.avg_income), GREEN)
+        page.row(tr("{n}개월 필요 자금").format(n=n), "-" + won(s.required), RED)
+        page.row(tr("{n}개월 수입").format(n=n), "+" + won(s.period_income), GREEN)
         page.rule(1)
-        page.row(f"{n}개월 후 순 자본", won(s.net), GREEN if s.net >= 0 else RED, bold=True)
+        page.row(tr("{n}개월 후 순 자본").format(n=n), won(s.net), GREEN if s.net >= 0 else RED, bold=True)
         page.space(3)
 
         if plan.target > 0:
-            page.text("목표", 13, INK, bold=True, gap=1)
-            page.row("목표 자본금", won(plan.target))
+            page.text(tr("목표"), 13, INK, bold=True, gap=1)
+            page.row(tr("목표 자본금"), won(plan.target))
             gap = s.net - plan.target
-            page.row("목표 대비", ("+" if gap >= 0 else "-") + won(abs(gap)),
+            page.row(tr("목표 대비"), ("+" if gap >= 0 else "-") + won(abs(gap)),
                      GREEN if gap >= 0 else RED)
             gm = plan.first_month_reaching(plan.target)
             if gm is None:
-                page.row("달성 예측", "지금 계획으로는 닿지 않습니다", RED)
+                page.row(tr("달성 예측"), tr("지금 계획으로는 닿지 않습니다"), RED)
             else:
-                d = add_months(plan.basis, gm)
-                page.row("달성 예측", f"{d.year}년 {d.month}월 ({gm}개월 뒤)",
-                         GREEN if gm <= n else INK)
+                page.row(tr("달성 예측"), later(gm), GREEN if gm <= n else INK)
             for g in plan.goal_list():
                 if g["final"]:
                     continue
                 m = plan.first_month_reaching(g["amount"])
-                when = "못 닿음" if m is None else (
-                    "이미 달성" if m <= 0 else f"{add_months(plan.basis, m).year}년 "
-                                               f"{add_months(plan.basis, m).month}월 ({m}개월 뒤)")
+                when = tr("못 닿음") if m is None else (tr("이미 달성") if m <= 0 else later(m))
                 page.row(f"  {g['name']}  {won(g['amount'])}", when, DIM)
             page.space(3)
 
         if chart_image:
-            page.text("순 자본 추이", 13, INK, bold=True, gap=1)
+            page.text(tr("순 자본 추이"), 13, INK, bold=True, gap=1)
             page.image(chart_image)
 
         if scenario_rows and len(scenario_rows) > 1:
-            page.text("시나리오 비교", 13, INK, bold=True, gap=1)
+            page.text(tr("시나리오 비교"), 13, INK, bold=True, gap=1)
             for r in scenario_rows:
                 mark = "●  " if r.get("active") else "    "
                 page.row(mark + str(r.get("name", "")), won(float(r.get("net", 0))),
                          INK if r.get("active") else DIM, bold=bool(r.get("active")))
             page.space(3)
 
-        page.text(f"항목 {len(plan.items)}개", 13, INK, bold=True, gap=1)
+        page.text(tr("항목 {n}개").format(n=len(plan.items)), 13, INK, bold=True, gap=1)
         basis = plan.basis
         for it in plan.items:
             net = it.monthly_net_at(0, basis)
             if net:
-                tail = ("+" if net > 0 else "-") + won(abs(net)) + " / 달"
+                tail = tr("{amount} / 달").format(amount=("+" if net > 0 else "-") + won(abs(net)))
             elif it.once_cost():
-                tail = "일시 -" + won(it.once_cost())
+                tail = tr("일시 {amount}").format(amount="-" + won(it.once_cost()))
             elif it.once_income():
-                tail = "일시 +" + won(it.once_income())
+                tail = tr("일시 {amount}").format(amount="+" + won(it.once_income()))
             else:
-                tail = "자본"
-            name = it.name + ("" if it.active else "  (꺼짐)")
-            page.row(f"{name}  ·  {it.category.value}", f"{won(it.amount)}   {tail}",
+                tail = tr("자본")
+            name = it.name + ("" if it.active else "  " + tr("(꺼짐)"))
+            # 분류 이름은 저장되는 열쇠라 보일 때만 옮긴다
+            page.row(f"{name}  ·  {tr(it.category.value)}", f"{won(it.amount)}   {tail}",
                      INK if it.active else DIM)
 
         page.space(4)
-        page.text(f"자본금 계산기에서 {date.today().isoformat()} 에 내보냄", 8, DIM, gap=0)
+        page.text(tr("자본금 계산기에서 {date} 에 내보냄").format(date=date.today().isoformat()),
+                  8, DIM, gap=0)
     finally:
         painter.end()
     return out

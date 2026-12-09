@@ -1,0 +1,17 @@
+{
+  "지금 보유 자금": "Fondos actuales",
+  "외 %1": "+%1 más",
+  "보유 자금 항목이 없습니다": "No hay fondos",
+  "쓸 수 있는 돈 %1 · 보증금에 묶인 돈 %2": "Disponible %1 · inmovilizado en fianzas %2",
+  "월 순수입 (평균)": "Neto mensual (media)",
+  "월 순수입": "Neto mensual",
+  "수입 +%1": "Ingresos +%1",
+  "지출 -%1": "Gastos -%1",
+  "지금 %1 → %2개월째 %3": "Ahora %1 → mes %2 %3",
+  "기간 뒤에 들어올 돈": "Entradas tras el periodo",
+  "%1 (%2개월 뒤)": "%1 (en %2 meses)",
+  "기간이 끝난 뒤 받을 적금·보증금이 없습니다": "No hay ahorros ni fianzas a cobrar tras el periodo",
+  "물가": "Inflación",
+  "연 물가 상승률. 넣으면 기간 끝의 돈이 지금 돈으로 얼마인지 보여 줍니다": "Inflación anual. Muestra cuánto vale hoy el dinero del final del periodo",
+  "지금 돈으로 %1": "En dinero de hoy %1"
+}

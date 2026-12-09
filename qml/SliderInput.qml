@@ -30,7 +30,7 @@ ColumnLayout {
     Layout.fillWidth: true
 
     function fmt(v) {
-        return money ? backend.won(v) : (fmtNum(v) + suffix)
+        return money ? backend.won(v, backend.uiRev) : (fmtNum(v) + suffix)
     }
     // 입력칸용: 천 단위 콤마 (예: 30,000,000 / 3.5)
     function fmtNum(v) {
@@ -109,7 +109,7 @@ ColumnLayout {
             autoRepeat: true                     // 누르고 있으면 계속 줄어든다
             onClicked: root.stepBy(-1)
             ToolTip.visible: hovered; ToolTip.delay: 700
-            ToolTip.text: "한 눈금 줄이기 (" + root.fmt(root.stepSize) + ")"
+            ToolTip.text: qsTr("한 눈금 줄이기 (%1)").arg(root.fmt(root.stepSize))
         }
 
         TextField {
@@ -153,7 +153,7 @@ ColumnLayout {
             autoRepeat: true                     // 누르고 있으면 계속 늘어난다
             onClicked: root.stepBy(1)
             ToolTip.visible: hovered; ToolTip.delay: 700
-            ToolTip.text: "한 눈금 늘리기 (" + root.fmt(root.stepSize) + ")"
+            ToolTip.text: qsTr("한 눈금 늘리기 (%1)").arg(root.fmt(root.stepSize))
         }
 
         Text { text: root.suffix; color: Theme.textDim; visible: root.suffix !== "" }

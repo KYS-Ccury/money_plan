@@ -1,0 +1,12 @@
+{
+  "중간 목표": "Milestones",
+  "최종 목표(%1) 로 가는 길에 거쳐 갈 지점을 적어 둡니다. '1차 전세금' · '2차 매수' 처럼요. 그래프에 선이 그어지고, 목표 카드에 언제 닿는지 나옵니다.": "Set milestones on the way to your final goal (%1), e.g. 'Jeonse deposit' · 'Home purchase'. Each gets a line on the chart, and the goal card shows when you'll reach it.",
+  "아직 중간 목표가 없습니다.": "No milestones yet.",
+  "이름 (1차 전세금 …)": "Name (Jeonse deposit …)",
+  "이 중간 목표를 지웁니다": "Delete this milestone",
+  "새 중간 목표 이름": "New milestone name",
+  "금액": "Amount",
+  "추가": "Add",
+  "최종 목표 금액은 위쪽 '목표 자본금' 에서 정합니다.": "Set the final goal amount in 'Capital goal' above.",
+  "닫기": "Close"
+}

@@ -17,6 +17,8 @@ a = Analysis(
         (str(ROOT / "qml"), "qml"),
         # bank_formats.py 가 제 옆에서 읽는다 (은행 내려받기 양식)
         (str(ROOT / "capital_calc" / "bank_formats.json"), "capital_calc"),
+        # i18n.py 가 제 옆 locales/<언어>/*.json 을 읽는다 (번역표)
+        (str(ROOT / "capital_calc" / "locales"), "capital_calc/locales"),
     ],
     hiddenimports=[],
     excludes=[

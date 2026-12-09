@@ -55,7 +55,7 @@ Popup {
     ColorDialog {
         id: picker
         objectName: "themeColorPicker"
-        title: "바탕색 직접 고르기"
+        title: qsTr("바탕색 직접 고르기")
         selectedColor: Theme.bgBase
         onAccepted: dlg.apply(Theme.mode, String(selectedColor))
     }
@@ -63,11 +63,10 @@ Popup {
     contentItem: ColumnLayout {
         spacing: 12
 
-        Text { text: "설정  ·  색"; color: Theme.text; font.pixelSize: 18; font.bold: true }
+        Text { text: qsTr("설정  ·  색"); color: Theme.text; font.pixelSize: 18; font.bold: true }
         Text {
             Layout.fillWidth: true
-            text: "모드 하나가 바탕·강조·수입·지출 색을 함께 정합니다. "
-                  + "밝은 모드에서는 카드가 바탕보다 희어지고, 어두운 모드에서는 바탕에서 떠오릅니다."
+            text: qsTr("모드 하나가 바탕·강조·수입·지출 색을 함께 정합니다. 밝은 모드에서는 카드가 바탕보다 희어지고, 어두운 모드에서는 바탕에서 떠오릅니다.")
             color: Theme.textDim; font.pixelSize: 12; wrapMode: Text.Wrap
         }
 
@@ -148,7 +147,7 @@ Popup {
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
-            Text { text: "지금 바탕색"; color: Theme.textDim; font.pixelSize: 12 }
+            Text { text: qsTr("지금 바탕색"); color: Theme.textDim; font.pixelSize: 12 }
             Rectangle {
                 width: 22; height: 22; radius: 5
                 color: Theme.bgBase
@@ -156,17 +155,17 @@ Popup {
             }
             Text {
                 text: String(Theme.bgBase).toUpperCase()
-                      + (Theme.customBg !== "" ? "  (직접 고른 색)" : "")
+                      + (Theme.customBg !== "" ? qsTr("  (직접 고른 색)") : "")
                 color: Theme.text; font.pixelSize: 12
             }
             Item { Layout.fillWidth: true }
             Button {
                 objectName: "bgPickCustom"
-                text: "바탕색만 직접 고르기…"
+                text: qsTr("바탕색만 직접 고르기…")
                 flat: true
                 onClicked: picker.open()
                 ToolTip.visible: hovered; ToolTip.delay: 500
-                ToolTip.text: "고른 모드의 강조·수입·지출 색은 그대로 두고 바탕만 바꿉니다"
+                ToolTip.text: qsTr("고른 모드의 강조·수입·지출 색은 그대로 두고 바탕만 바꿉니다")
             }
         }
 
@@ -177,14 +176,14 @@ Popup {
             spacing: 8
             Button {
                 objectName: "bgReset"
-                text: "기본 모드로"
+                text: qsTr("기본 모드로")
                 flat: true
                 enabled: Theme.mode !== Theme.defaultMode || Theme.customBg !== ""
                 onClicked: dlg.apply(Theme.defaultMode, "")
             }
             Button {
                 objectName: "bgRevert"
-                text: "되돌리기"
+                text: qsTr("되돌리기")
                 flat: true
                 enabled: Theme.mode !== dlg.startMode || Theme.customBg !== dlg.startCustom
                 onClicked: dlg.apply(dlg.startMode, dlg.startCustom)
@@ -192,7 +191,7 @@ Popup {
             Item { Layout.fillWidth: true }
             Button {
                 objectName: "themeDialogClose"
-                text: "닫기"
+                text: qsTr("닫기")
                 highlighted: true
                 onClicked: dlg.close()
             }

@@ -5,9 +5,9 @@ import QtQuick.Layouts
 // 삭제 확인 등 예/아니오 팝업. 페이드 + 살짝 커지는 등장 효과.
 Popup {
     id: dlg
-    property string title: "확인"
+    property string title: qsTr("확인")
     property string message: ""
-    property string okText: "확인"
+    property string okText: qsTr("확인")
     signal accepted()
 
     modal: true
@@ -38,7 +38,7 @@ Popup {
         RowLayout {
             Layout.alignment: Qt.AlignRight
             spacing: 8
-            Button { text: "취소"; flat: true; onClicked: dlg.close() }
+            Button { text: qsTr("취소"); flat: true; onClicked: dlg.close() }
             Button {
                 text: dlg.okText
                 highlighted: true

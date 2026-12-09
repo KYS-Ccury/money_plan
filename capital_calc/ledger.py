@@ -10,6 +10,7 @@ import calendar
 from dataclasses import dataclass, field
 from datetime import date
 
+from .i18n import tr
 from .model import parse_date
 
 # 가계부 분류 (계획의 분류와 별개다 — 가계부는 실제 씀씀이 기준으로 나눈다).
@@ -327,13 +328,13 @@ class Ledger:
         """
         name = (name or "").strip()
         if not name:
-            return "이름을 적어 주세요."
+            return tr("이름을 적어 주세요.")
         if len(name) > 12:
-            return "이름이 너무 깁니다 (12자까지)."
+            return tr("이름이 너무 깁니다 (12자까지).")
         if name in LEDGER_CATEGORIES:
-            return f"'{name}' 은 이미 있는 분류입니다."
+            return tr("'{name}' 은 이미 있는 분류입니다.").format(name=name)
         if name in self.custom:
-            return f"'{name}' 은 이미 만들어 둔 분류입니다."
+            return tr("'{name}' 은 이미 만들어 둔 분류입니다.").format(name=name)
         self.custom[name] = INCOME if kind == INCOME else COST
         g = (group or "").strip()
         # 수입 1차에는 수입 분류만, 나머지 1차에는 지출 분류만 넣는다
@@ -348,10 +349,10 @@ class Ledger:
     def remove_category(self, name: str) -> str:
         """직접 만든 분류를 지운다. 지웠으면 빈 문자열, 못 지웠으면 까닭."""
         if name not in self.custom:
-            return "기본 분류는 지울 수 없습니다."
+            return tr("기본 분류는 지울 수 없습니다.")
         used = self.category_in_use(name)
         if used:
-            return f"'{name}' 으로 적어 둔 내역이 {used}건 있습니다."
+            return tr("'{name}' 으로 적어 둔 내역이 {n}건 있습니다.").format(name=name, n=used)
         self.custom.pop(name, None)
         self.custom_groups.pop(name, None)
         self.budgets.pop(name, None)

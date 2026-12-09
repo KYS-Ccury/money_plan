@@ -34,7 +34,7 @@ Item {
     Text {
         anchors.centerIn: parent
         visible: chart.maxValue <= 0
-        text: "아직 가계부 기록이 없습니다"
+        text: qsTr("아직 가계부 기록이 없습니다")
         color: Theme.textDim; font.pixelSize: 12
     }
 
@@ -132,15 +132,16 @@ Item {
                 color: Theme.text; font.pixelSize: 11; font.bold: true
             }
             Text {
-                text: tipCol.row ? "수입 +" + backend.won(tipCol.row.income) : ""
+                text: tipCol.row ? qsTr("수입 +%1").arg(backend.won(tipCol.row.income, backend.uiRev)) : ""
                 color: Theme.green; font.pixelSize: 11
             }
             Text {
-                text: tipCol.row ? "지출 -" + backend.won(tipCol.row.cost) : ""
+                text: tipCol.row ? qsTr("지출 -%1").arg(backend.won(tipCol.row.cost, backend.uiRev)) : ""
                 color: Theme.red; font.pixelSize: 11
             }
             Text {
-                text: tipCol.row ? "수지 " + (tipCol.row.net >= 0 ? "+" : "") + backend.won(tipCol.row.net) : ""
+                text: tipCol.row ? qsTr("수지 %1").arg((tipCol.row.net >= 0 ? "+" : "")
+                                                      + backend.won(tipCol.row.net, backend.uiRev)) : ""
                 color: tipCol.row && tipCol.row.net >= 0 ? Theme.green : Theme.red
                 font.pixelSize: 11; font.bold: true
             }

@@ -152,7 +152,10 @@ Item {
                 spacing: 2
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: chart.hovered >= 0 && chart.slices[chart.hovered] ? chart.slices[chart.hovered].label : chart.centerTitle
+                    // 조각 이름은 파이썬이 준 분류 이름(데이터)이라 보일 때만 옮긴다.
+                    // 이미 옮겨 넘긴 이름은 원문 표에 없어 그대로 나온다.
+                    text: chart.hovered >= 0 && chart.slices[chart.hovered]
+                          ? backend.tr(chart.slices[chart.hovered].label, backend.uiRev) : chart.centerTitle
                     color: Theme.textDim; font.pixelSize: 11
                     elide: Text.ElideRight; width: pieArea.width * 0.5; horizontalAlignment: Text.AlignHCenter
                 }
@@ -160,7 +163,7 @@ Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: chart.hovered >= 0 && chart.slices[chart.hovered]
                           ? (chart.slices[chart.hovered].share * 100).toFixed(1) + "%"
-                          : backend.won(chart.total)
+                          : backend.won(chart.total, backend.uiRev)
                     color: Theme.text; font.pixelSize: chart.hovered >= 0 ? 18 : 12; font.bold: true
                 }
             }
@@ -182,14 +185,14 @@ Item {
                     Behavior on opacity { NumberAnimation { duration: Theme.fast } }
                     HoverHandler { onHoveredChanged: chart.hovered = hovered ? index : -1 }
                     Rectangle { width: 10; height: 10; radius: 3; color: chart.colorOf(index) }
-                    Text { text: modelData.label; color: Theme.text; font.pixelSize: 12; elide: Text.ElideRight; Layout.fillWidth: true }
+                    Text { text: backend.tr(modelData.label, backend.uiRev); color: Theme.text; font.pixelSize: 12; elide: Text.ElideRight; Layout.fillWidth: true }
                     Text { text: (modelData.share * 100).toFixed(1) + "%"; color: Theme.text; font.pixelSize: 12; font.bold: true }
-                    Text { text: backend.won(modelData.value); color: Theme.textDim; font.pixelSize: 11 }
+                    Text { text: backend.won(modelData.value, backend.uiRev); color: Theme.textDim; font.pixelSize: 11 }
                 }
             }
             Text {
                 visible: !chart.slices || chart.slices.length === 0
-                text: "표시할 항목이 없습니다"
+                text: qsTr("표시할 항목이 없습니다")
                 color: Theme.textDim; font.pixelSize: 12
             }
             Item { Layout.fillHeight: true }

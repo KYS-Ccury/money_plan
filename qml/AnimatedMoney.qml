@@ -8,7 +8,7 @@ Text {
     property real shown: value           // 애니메이션되는 내부 값
     Behavior on shown { NumberAnimation { duration: Theme.slow; easing.type: Easing.OutCubic } }
 
-    text: prefix + backend.won(shown)
+    text: prefix + backend.won(shown, backend.uiRev)
     color: Theme.text
     font.pixelSize: 15
     font.bold: true

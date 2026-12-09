@@ -314,7 +314,7 @@ Item {
                     Text {
                         id: mkText
                         anchors.centerIn: parent
-                        text: mk.m + "개월 " + backend.won(chart.values[mk.m])
+                        text: qsTr("%1개월 %2").arg(mk.m).arg(backend.won(chart.values[mk.m], backend.uiRev))
                         color: mk.col; font.pixelSize: 11; font.bold: true
                     }
                 }
@@ -360,7 +360,7 @@ Item {
                 Text {
                     id: goalText
                     anchors.centerIn: parent
-                    text: "달성 " + chart.goalMonth + "개월"
+                    text: qsTr("달성 %1개월").arg(chart.goalMonth)
                     color: Theme.yellow; font.pixelSize: 11; font.bold: true
                 }
             }
@@ -385,7 +385,7 @@ Item {
                 Text {
                     id: sfText
                     anchors.centerIn: parent
-                    text: "부족 " + chart.shortfallMonth + "개월"
+                    text: qsTr("부족 %1개월").arg(chart.shortfallMonth)
                     color: Theme.red; font.pixelSize: 11; font.bold: true
                 }
             }
@@ -450,12 +450,12 @@ Item {
     Text {
         visible: chart.zoomed
         anchors { left: parent.left; top: parent.top; leftMargin: 12; topMargin: 4 }
-        text: backend.won(chart.yHi); color: Theme.textDim; font.pixelSize: 10
+        text: backend.won(chart.yHi, backend.uiRev); color: Theme.textDim; font.pixelSize: 10
     }
     Text {
         visible: chart.zoomed
         anchors { left: parent.left; bottom: parent.bottom; leftMargin: 56; bottomMargin: 6 }
-        text: "↓ " + backend.won(chart.yLo); color: Theme.textDim; font.pixelSize: 10
+        text: "↓ " + backend.won(chart.yLo, backend.uiRev); color: Theme.textDim; font.pixelSize: 10
     }
 
     // 세로 확대 단추: ＋ － ↕(맞춤) ⟲(전체)
@@ -464,10 +464,10 @@ Item {
         anchors { right: parent.right; top: parent.top; rightMargin: 72; topMargin: 2 }
         spacing: 2
         Repeater {
-            model: [{ g: "＋", tip: "세로로 늘리기 (휠 위)" },
-                    { g: "－", tip: "세로로 줄이기 (휠 아래)" },
-                    { g: "↕", tip: "선이 움직이는 폭에 맞추기" },
-                    { g: "⟲", tip: "전체 보기 (그래프를 두 번 눌러도 됩니다)" }]
+            model: [{ g: "＋", tip: qsTr("세로로 늘리기 (휠 위)") },
+                    { g: "－", tip: qsTr("세로로 줄이기 (휠 아래)") },
+                    { g: "↕", tip: qsTr("선이 움직이는 폭에 맞추기") },
+                    { g: "⟲", tip: qsTr("전체 보기 (그래프를 두 번 눌러도 됩니다)") }]
             delegate: Rectangle {
                 id: zb
                 required property var modelData
@@ -518,11 +518,11 @@ Item {
             anchors.centerIn: parent
             text: {
                 if (!(chart.hoverMonth >= 0 && chart.values && chart.hoverMonth < chart.values.length)) return ""
-                var t = chart.hoverMonth + "개월: " + backend.won(chart.values[chart.hoverMonth])
+                var t = qsTr("%1개월: %2").arg(chart.hoverMonth).arg(backend.won(chart.values[chart.hoverMonth], backend.uiRev))
                 var ss = chart.series || []
                 for (var i = 0; i < ss.length; i++) {
                     if (ss[i].active || !ss[i].values || chart.hoverMonth >= ss[i].values.length) continue
-                    t += "\n" + ss[i].name + ": " + backend.won(ss[i].values[chart.hoverMonth])
+                    t += "\n" + ss[i].name + ": " + backend.won(ss[i].values[chart.hoverMonth], backend.uiRev)
                 }
                 return t
             }
@@ -533,15 +533,15 @@ Item {
     // 축 라벨
     Text {
         anchors { left: parent.left; bottom: parent.bottom; margins: 6 }
-        text: "0개월"; color: Theme.textDim; font.pixelSize: 11
+        text: qsTr("%1개월").arg(0); color: Theme.textDim; font.pixelSize: 11
     }
     Text {
         anchors { right: parent.right; bottom: parent.bottom; margins: 6 }
-        text: chart.lastMonth + "개월"; color: Theme.textDim; font.pixelSize: 11
+        text: qsTr("%1개월").arg(chart.lastMonth); color: Theme.textDim; font.pixelSize: 11
     }
     Text {
         visible: chart.target > 0
         anchors { right: parent.right; top: parent.top; margins: 4 }
-        text: "— 목표선"; color: Theme.yellow; font.pixelSize: 11
+        text: qsTr("— 목표선"); color: Theme.yellow; font.pixelSize: 11
     }
 }

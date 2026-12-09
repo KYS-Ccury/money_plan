@@ -228,14 +228,14 @@ Popup {
             spacing: 12
 
             Text {
-                text: dlg.editRow < 0 ? "항목 추가" : "항목 수정"
+                text: dlg.editRow < 0 ? qsTr("항목 추가") : qsTr("항목 수정")
                 color: Theme.text; font.pixelSize: 18; font.bold: true
             }
 
             TextField {
                 id: nameField
                 Layout.fillWidth: true
-                placeholderText: "이름 (비우면 분류명 사용)"
+                placeholderText: qsTr("이름 (비우면 분류명 사용)")
                 onAccepted: dlg.submit()
             }
 
@@ -244,7 +244,12 @@ Popup {
                 objectName: "itemCategory"
                 Layout.fillWidth: true
                 // 1차(주거·생활…) 머리줄을 얹은 두 단 목록. valueRole 이 분류 번호다
-                model: backend.categoryChoices()
+                // 보이는 이름(label·group)만 옮긴다 — index(분류 번호)는 그대로
+                model: backend.categoryChoices().map(function (c) {
+                    return { index: c.index, first: c.first,
+                             label: backend.tr(c.label, backend.uiRev),
+                             group: backend.tr(c.group, backend.uiRev) }
+                })
                 textRole: "label"
                 valueRole: "index"
                 delegate: CategoryItem { box: catBox }
@@ -257,7 +262,7 @@ Popup {
                 }
             }
             Text {
-                text: dlg.info.hint
+                text: backend.tr(dlg.info.hint, backend.uiRev)
                 color: Theme.textDim; font.pixelSize: 12
                 wrapMode: Text.Wrap
                 Layout.fillWidth: true
@@ -274,18 +279,18 @@ Popup {
                 Text {
                     Layout.fillWidth: true
                     text: dlg.info.flow === "income"
-                          ? "1년에 한 번 들어오는 돈인가요?"
-                          : "자동차 보험·자동차세처럼 1년에 한 번 내는 돈인가요?"
+                          ? qsTr("1년에 한 번 들어오는 돈인가요?")
+                          : qsTr("자동차 보험·자동차세처럼 1년에 한 번 내는 돈인가요?")
                     color: Theme.textDim; font.pixelSize: 11; wrapMode: Text.Wrap
                 }
                 Button {
                     objectName: "makeYearlyButton"
-                    text: "해마다로 바꾸기"
+                    text: qsTr("해마다로 바꾸기")
                     flat: true; leftPadding: 10; rightPadding: 10
                     Material.foreground: Theme.accent
                     onClicked: dlg.makeYearly()
                     ToolTip.visible: hovered; ToolTip.delay: 500
-                    ToolTip.text: "분류를 '일시 지출' 로 옮기고 되풀이를 '해마다' 로 맞춥니다"
+                    ToolTip.text: qsTr("분류를 '일시 지출' 로 옮기고 되풀이를 '해마다' 로 맞춥니다")
                 }
             }
 
@@ -296,7 +301,7 @@ Popup {
                 Layout.fillWidth: true
                 spacing: 8
                 visible: pageBox.model.length > 1
-                Text { text: "장"; color: Theme.textDim; font.pixelSize: 12 }
+                Text { text: qsTr("장"); color: Theme.textDim; font.pixelSize: 12 }
                 ComboBox {
                     id: pageBox
                     objectName: "itemPage"
@@ -306,7 +311,7 @@ Popup {
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: "나눠 담는 묶음일 뿐이라 숫자는 바뀌지 않습니다"
+                    text: qsTr("나눠 담는 묶음일 뿐이라 숫자는 바뀌지 않습니다")
                     color: Theme.textDim; font.pixelSize: 11; wrapMode: Text.Wrap
                 }
             }
@@ -318,18 +323,20 @@ Popup {
                 Layout.fillWidth: true
                 spacing: 8
                 visible: ledgerCatBox.model.length > 1
-                Text { text: "가계부 분류"; color: Theme.textDim; font.pixelSize: 12 }
+                Text { text: qsTr("가계부 분류"); color: Theme.textDim; font.pixelSize: 12 }
                 ComboBox {
                     id: ledgerCatBox
                     objectName: "itemLedgerCategory"
                     Layout.fillWidth: true
                     model: (backend.itemCount, catBox.currentIndex,
-                            backend.ledgerCategoryChoices(dlg.catIndexNow()))
+                            backend.ledgerCategoryChoices(dlg.catIndexNow()).map(function (c) {
+                                return { value: c.value, label: backend.tr(c.label, backend.uiRev) }
+                            }))
                     textRole: "label"
                     valueRole: "value"
                     onActivated: dlg.ledgerCategory = String(currentValue)
                     ToolTip.visible: hovered; ToolTip.delay: 600
-                    ToolTip.text: "가계부에 기록하거나 '분류별 계획 대비' 로 견줄 때 쓰는 분류입니다"
+                    ToolTip.text: qsTr("가계부에 기록하거나 '분류별 계획 대비' 로 견줄 때 쓰는 분류입니다")
                 }
             }
 
@@ -344,13 +351,13 @@ Popup {
                     spacing: 12
                     CheckBox {
                         objectName: "itemAfterTax"
-                        text: "이자소득세 " + (dlg.info.taxRate || 15.4) + "% 떼기"
+                        text: qsTr("이자소득세 %1% 떼기").arg(dlg.info.taxRate || 15.4)
                         checked: dlg.afterTax
                         onToggled: dlg.afterTax = checked
                     }
                     CheckBox {
                         objectName: "itemCompound"
-                        text: "복리로 굴리기"
+                        text: qsTr("복리로 굴리기")
                         checked: dlg.compound
                         onToggled: dlg.compound = checked
                     }
@@ -358,10 +365,10 @@ Popup {
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: (dlg.afterTax ? "이자에서 세금을 뗍니다. 청년도약계좌·ISA 같은 비과세 상품이면 끄세요."
-                                        : "세금을 떼지 않습니다 (비과세 상품).")
-                          + "  " + (dlg.compound ? "이자가 이자를 낳습니다 (월복리)."
-                                                 : "이자는 원금에만 붙습니다 (단리). 은행 적금은 보통 단리입니다.")
+                    text: (dlg.afterTax ? qsTr("이자에서 세금을 뗍니다. 청년도약계좌·ISA 같은 비과세 상품이면 끄세요.")
+                                        : qsTr("세금을 떼지 않습니다 (비과세 상품)."))
+                          + "  " + (dlg.compound ? qsTr("이자가 이자를 낳습니다 (월복리).")
+                                                 : qsTr("이자는 원금에만 붙습니다 (단리). 은행 적금은 보통 단리입니다."))
                     color: Theme.textDim; font.pixelSize: 11; wrapMode: Text.Wrap
                 }
             }
@@ -372,29 +379,32 @@ Popup {
                 spacing: 6
                 visible: dlg.info.isHousing
 
-                Text { text: "주거 형태"; color: Theme.text; font.pixelSize: 13; font.bold: true }
+                Text { text: qsTr("주거 형태"); color: Theme.text; font.pixelSize: 13; font.bold: true }
                 ComboBox {
                     id: houseBox
                     objectName: "housingBox"
                     Layout.fillWidth: true
-                    model: backend.housingTypes
+                    model: backend.housingTypes.map(function (h) {
+                        return { value: h.value, label: backend.tr(h.label, backend.uiRev) }
+                    })
                     textRole: "label"
                     valueRole: "value"
                     onActivated: dlg.housingType = houseBox.currentValue
                 }
                 Text {
-                    text: dlg.houseInfo.hint
+                    text: backend.tr(dlg.houseInfo.hint, backend.uiRev)
                     color: Theme.textDim; font.pixelSize: 11; wrapMode: Text.Wrap; Layout.fillWidth: true
                 }
             }
 
             SliderInput {
                 objectName: "amountInput"
-                label: dlg.info.isHousing ? dlg.houseInfo.amountLabel : dlg.info.amountLabel
+                label: backend.tr(dlg.info.isHousing ? dlg.houseInfo.amountLabel : dlg.info.amountLabel,
+                                  backend.uiRev)
                 value: dlg.amount
                 from: 0; to: 1000000000; stepSize: 100000
                 money: true
-                suffix: "원"
+                suffix: backend.currencyUnit
                 onEdited: (v) => dlg.amount = v
             }
 
@@ -405,7 +415,7 @@ Popup {
                 visible: dlg.info.usesPayDay === true
                 spacing: 8
                 Text {
-                    text: dlg.info.flow === "income" ? "받는 날" : "나가는 날"
+                    text: dlg.info.flow === "income" ? qsTr("받는 날") : qsTr("나가는 날")
                     color: Theme.textDim; font.pixelSize: 12
                 }
                 ComboBox {
@@ -413,8 +423,8 @@ Popup {
                     objectName: "itemPayDay"
                     Layout.preferredWidth: 130
                     model: {
-                        var out = [{ v: 0, t: "정하지 않음" }]
-                        for (var d = 1; d <= 31; d++) out.push({ v: d, t: d + "일" })
+                        var out = [{ v: 0, t: qsTr("정하지 않음") }]
+                        for (var d = 1; d <= 31; d++) out.push({ v: d, t: qsTr("%1일").arg(d) })
                         return out
                     }
                     textRole: "t"
@@ -427,8 +437,8 @@ Popup {
                     // 29·30·31일은 없는 달이 있다 — 그럴 때는 말일로 당겨 적는다
                     // (ledger.same_day_in). 고르고 나서야 알면 늦으니 미리 알려 준다.
                     text: dlg.payDay >= 29
-                          ? "그 날이 없는 달(2월 등)에는 말일에 들어갑니다. 계산은 달 단위라 그대로입니다"
-                          : "가계부에 적을 때 이 날짜로 들어갑니다 (계산은 달 단위라 그대로입니다)"
+                          ? qsTr("그 날이 없는 달(2월 등)에는 말일에 들어갑니다. 계산은 달 단위라 그대로입니다")
+                          : qsTr("가계부에 적을 때 이 날짜로 들어갑니다 (계산은 달 단위라 그대로입니다)")
                     color: Theme.textDim; font.pixelSize: 11
                     wrapMode: Text.Wrap
                 }
@@ -442,19 +452,20 @@ Popup {
 
                 SliderInput {
                     objectName: "supportInput"
-                    label: "월 지원금"
+                    label: qsTr("월 지원금")
                     value: dlg.support
                     from: 0; to: 2000000; stepSize: 10000
                     money: true
-                    suffix: "원"
+                    suffix: backend.currencyUnit
                     onEdited: (v) => dlg.support = v
                 }
                 Text {
                     text: dlg.support > 0
-                          ? "내 돈 " + backend.won(dlg.amount) + " + 지원 " + backend.won(dlg.support)
-                            + " = 매달 " + backend.won(dlg.amount + dlg.support) + " 이 쌓입니다. "
-                            + "나가는 돈은 내 돈뿐이라 지원금만큼 순 자본이 늘어납니다."
-                          : "청년도약계좌처럼 정부·회사가 보태 주는 돈이 있으면 넣으세요. 통장에는 쌓이지만 내 지갑에서는 안 나갑니다."
+                          ? qsTr("내 돈 %1 + 지원 %2 = 매달 %3 이 쌓입니다. 나가는 돈은 내 돈뿐이라 지원금만큼 순 자본이 늘어납니다.")
+                            .arg(backend.won(dlg.amount, backend.uiRev))
+                            .arg(backend.won(dlg.support, backend.uiRev))
+                            .arg(backend.won(dlg.amount + dlg.support, backend.uiRev))
+                          : qsTr("청년도약계좌처럼 정부·회사가 보태 주는 돈이 있으면 넣으세요. 통장에는 쌓이지만 내 지갑에서는 안 나갑니다.")
                     color: dlg.support > 0 ? Theme.green : Theme.textDim
                     font.pixelSize: 11; wrapMode: Text.Wrap
                     Layout.fillWidth: true; Layout.preferredWidth: 1
@@ -469,16 +480,16 @@ Popup {
 
                 CheckBox {
                     objectName: "lockedCheck"
-                    text: "만기 전까지는 못 쓰는 돈"
+                    text: qsTr("만기 전까지는 못 쓰는 돈")
                     checked: dlg.locked
                     onToggled: dlg.locked = checked
                 }
                 Text {
                     text: !dlg.locked
-                          ? "켜면 만기가 될 때까지 보유 자금·순 자본·목표에서 빼고, 만기에 한꺼번에 들어오는 것으로 봅니다."
+                          ? qsTr("켜면 만기가 될 때까지 보유 자금·순 자본·목표에서 빼고, 만기에 한꺼번에 들어오는 것으로 봅니다.")
                           : (endField.value === "" || !endField.valid)
-                            ? "⚠ 만기(종료일)를 넣어야 묶임이 적용됩니다."
-                            : "만기까지 목표 바에 '만기에 받을 적금' 으로 따로 표시됩니다."
+                            ? qsTr("⚠ 만기(종료일)를 넣어야 묶임이 적용됩니다.")
+                            : qsTr("만기까지 목표 바에 '만기에 받을 적금' 으로 따로 표시됩니다.")
                     color: dlg.locked && (endField.value === "" || !endField.valid) ? Theme.yellow : Theme.textDim
                     font.pixelSize: 11; wrapMode: Text.Wrap
                     Layout.fillWidth: true; Layout.preferredWidth: 1
@@ -494,7 +505,7 @@ Popup {
 
                 SliderInput {
                     objectName: "growthInput"
-                    label: "연 상승률"
+                    label: qsTr("연 상승률")
                     value: dlg.growth
                     from: 0; to: 20; stepSize: 0.5
                     decimals: 1
@@ -504,8 +515,8 @@ Popup {
                 Text {
                     readonly property var gp: backend.growthPreview(dlg.amount, dlg.growth, 3)
                     text: dlg.growth > 0
-                          ? "1년마다 한 번씩 오릅니다.  " + gp.text
-                          : "해마다 오르는 돈이면 상승률을 넣으세요 (급여 인상, 물가·월세 인상)"
+                          ? qsTr("1년마다 한 번씩 오릅니다.  %1").arg(gp.text)
+                          : qsTr("해마다 오르는 돈이면 상승률을 넣으세요 (급여 인상, 물가·월세 인상)")
                     color: dlg.growth > 0 ? Theme.green : Theme.textDim
                     font.pixelSize: 11; wrapMode: Text.Wrap
                     Layout.fillWidth: true; Layout.preferredWidth: 1
@@ -519,15 +530,17 @@ Popup {
                 visible: dlg.info.dateMode === "once"
 
                 Text {
-                    text: dlg.info.isHousing ? "계약 기간" : dlg.info.onceWord + " 시점"
+                    // onceWord 는 flow 에서 나온 '수입'/'지출' 이라 문장째 고른다
+                    text: dlg.info.isHousing ? qsTr("계약 기간")
+                        : dlg.info.flow === "income" ? qsTr("수입 시점") : qsTr("지출 시점")
                     color: Theme.text; font.pixelSize: 13; font.bold: true
                 }
                 DateField {
                     id: onceField
                     Layout.fillWidth: true
-                    label: dlg.info.isHousing ? (dlg.housingType === "buy" ? "잔금일" : "입주일") : dlg.info.onceWord + "일"
-                    placeholder: (dlg.info.isHousing ? (dlg.housingType === "buy" ? "잔금일" : "입주일")
-                                                     : dlg.info.onceWord + "일") + " (비우면 기준일)"
+                    label: dlg.info.isHousing ? (dlg.housingType === "buy" ? qsTr("잔금일") : qsTr("입주일"))
+                         : dlg.info.flow === "income" ? qsTr("수입일") : qsTr("지출일")
+                    placeholder: qsTr("%1 (비우면 기준일)").arg(label)
                     value: dlg.onceDate
                     optional: true
                     onEdited: (v) => dlg.onceDate = v
@@ -536,8 +549,8 @@ Popup {
                     id: returnField
                     Layout.fillWidth: true
                     visible: dlg.info.isHousing ? dlg.houseInfo.returnable : dlg.info.returnable
-                    label: dlg.info.isHousing ? "계약 만기" : "반환일"
-                    placeholder: (dlg.info.isHousing ? "계약 만기" : "반환일") + " (비우면 계속)"
+                    label: dlg.info.isHousing ? qsTr("계약 만기") : qsTr("반환일")
+                    placeholder: qsTr("%1 (비우면 계속)").arg(label)
                     value: dlg.endDate
                     optional: true
                     onEdited: (v) => dlg.endDate = v
@@ -547,15 +560,15 @@ Popup {
                     // 자산으로 보면 보증금은 애초에 순 자본을 떠난 적이 없다 —
                     // 그 경우 '다시 들어온다' 는 말은 틀린 안내다.
                     text: assetCheck.checked
-                          ? "계약이 끝나 보증금을 돌려받는 달입니다. 자산으로 보고 있으므로 그 달에 보증금이 현금으로 바뀔 뿐, 순 자본은 그대로입니다."
-                          : "계약이 끝나 보증금을 돌려받는 달입니다. 그 달부터 순 자본에 다시 들어옵니다."
+                          ? qsTr("계약이 끝나 보증금을 돌려받는 달입니다. 자산으로 보고 있으므로 그 달에 보증금이 현금으로 바뀔 뿐, 순 자본은 그대로입니다.")
+                          : qsTr("계약이 끝나 보증금을 돌려받는 달입니다. 그 달부터 순 자본에 다시 들어옵니다.")
                     color: Theme.textDim; font.pixelSize: 11; wrapMode: Text.Wrap; Layout.fillWidth: true
                 }
                 Text {
                     visible: !dlg.info.isHousing
                     text: dlg.info.flow === "income"
-                          ? "비우면 기준일 " + backend.basisDate + " 에 들어옵니다. 날짜를 넣으면 그 달에 순 자본이 늘어납니다."
-                          : "비우면 기준일 " + backend.basisDate + " 에 나갑니다. 날짜를 넣으면 그 달에 순 자본이 줄어듭니다."
+                          ? qsTr("비우면 기준일 %1 에 들어옵니다. 날짜를 넣으면 그 달에 순 자본이 늘어납니다.").arg(backend.basisDate)
+                          : qsTr("비우면 기준일 %1 에 나갑니다. 날짜를 넣으면 그 달에 순 자본이 줄어듭니다.").arg(backend.basisDate)
                     color: Theme.textDim; font.pixelSize: 11; wrapMode: Text.Wrap; Layout.fillWidth: true
                 }
 
@@ -569,15 +582,15 @@ Popup {
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 6
-                        Text { text: "되풀이"; color: Theme.text; font.pixelSize: 13; font.bold: true }
+                        Text { text: qsTr("되풀이"); color: Theme.text; font.pixelSize: 13; font.bold: true }
                         Text {
-                            text: "(자동차 보험처럼 1년에 한 번)"
+                            text: qsTr("(자동차 보험처럼 1년에 한 번)")
                             color: Theme.textDim; font.pixelSize: 11
                         }
                         Item { width: 6 }
                         Repeater {
-                            model: [{ v: 0, t: "한 번만" }, { v: 3, t: "분기" },
-                                    { v: 6, t: "반년" }, { v: 12, t: "해마다" }]
+                            model: [{ v: 0, t: qsTr("한 번만") }, { v: 3, t: qsTr("분기") },
+                                    { v: 6, t: qsTr("반년") }, { v: 12, t: qsTr("해마다") }]
                             delegate: Rectangle {
                                 required property var modelData
                                 readonly property bool on: dlg.every === modelData.v
@@ -601,8 +614,8 @@ Popup {
                         objectName: "repeatEnd"
                         Layout.fillWidth: true
                         visible: dlg.every > 0
-                        label: "되풀이 끝"
-                        placeholder: "되풀이 끝 (비우면 계속)"
+                        label: qsTr("되풀이 끝")
+                        placeholder: qsTr("되풀이 끝 (비우면 계속)")
                         value: dlg.endDate
                         optional: true
                         onEdited: (v) => dlg.endDate = v
@@ -610,9 +623,9 @@ Popup {
                     Text {
                         Layout.fillWidth: true
                         visible: dlg.every > 0
-                        text: "같은 날짜로 " + (dlg.every === 12 ? "해마다" : dlg.every + "개월마다")
-                              + " 되풀이됩니다 (자동차세·보험 연납처럼). "
-                              + "기간 안에 들어오는 횟수만큼 더해집니다."
+                        text: dlg.every === 12
+                              ? qsTr("같은 날짜로 해마다 되풀이됩니다 (자동차세·보험 연납처럼). 기간 안에 들어오는 횟수만큼 더해집니다.")
+                              : qsTr("같은 날짜로 %1개월마다 되풀이됩니다 (자동차세·보험 연납처럼). 기간 안에 들어오는 횟수만큼 더해집니다.").arg(dlg.every)
                         color: Theme.textDim; font.pixelSize: 11; wrapMode: Text.Wrap
                     }
                 }
@@ -624,14 +637,14 @@ Popup {
                 spacing: 6
                 visible: dlg.info.dateMode === "range"
 
-                Text { text: "적용 기간"; color: Theme.text; font.pixelSize: 13; font.bold: true }
+                Text { text: qsTr("적용 기간"); color: Theme.text; font.pixelSize: 13; font.bold: true }
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 10
                     DateField {
                         id: startField
                         Layout.fillWidth: true
-                        label: "시작일"
+                        label: qsTr("시작일")
                         value: dlg.startDate
                         onEdited: (v) => dlg.startDate = v
                     }
@@ -639,7 +652,7 @@ Popup {
                     DateField {
                         id: endField
                         Layout.fillWidth: true
-                        label: "종료일"
+                        label: qsTr("종료일")
                         value: dlg.endDate
                         optional: true
                         onEdited: (v) => dlg.endDate = v
@@ -651,10 +664,10 @@ Popup {
                     readonly property bool savingNoEnd: dlg.info.isSaving && dlg.endDate.trim() === ""
                     readonly property bool loanNeedsEnd: dlg.info.isLoan && dlg.loanInfo.needsEnd
                     text: loanNeedsEnd
-                          ? "기준일 " + backend.basisDate + " 을 0개월로 계산합니다. 이 상환 방식은 종료일(만기)이 있어야 합니다."
+                          ? qsTr("기준일 %1 을 0개월로 계산합니다. 이 상환 방식은 종료일(만기)이 있어야 합니다.").arg(backend.basisDate)
                           : savingNoEnd
-                            ? "⚠ 만기(종료일)를 비우면 납입이 계획 끝까지 계속 나갑니다 — 월 지출에서 빠지지 않아 순 자본이 실제보다 낮게 나옵니다. 적금 만기를 넣어 주세요."
-                            : "기준일 " + backend.basisDate + " 을 0개월로 계산합니다. 종료일을 비우면 기간 끝까지 계속 적용됩니다."
+                            ? qsTr("⚠ 만기(종료일)를 비우면 납입이 계획 끝까지 계속 나갑니다 — 월 지출에서 빠지지 않아 순 자본이 실제보다 낮게 나옵니다. 적금 만기를 넣어 주세요.")
+                            : qsTr("기준일 %1 을 0개월로 계산합니다. 종료일을 비우면 기간 끝까지 계속 적용됩니다.").arg(backend.basisDate)
                     color: (loanNeedsEnd || savingNoEnd) ? Theme.yellow : Theme.textDim
                     font.pixelSize: 11; wrapMode: Text.Wrap; Layout.fillWidth: true
                 }
@@ -667,7 +680,7 @@ Popup {
                 visible: dlg.info.usesRate
 
                 SliderInput {
-                    label: "연이율"
+                    label: qsTr("연이율")
                     value: dlg.rate
                     from: 0; to: 20; stepSize: 0.1; decimals: 1
                     suffix: "%"
@@ -677,12 +690,12 @@ Popup {
                 Text {
                     // 적금은 매달 쌓이는 돈에 붙으므로 '잔액 × 이율' 이 아니다
                     text: dlg.info.usesSupport
-                          ? "이자는 넣은 달수만큼 붙습니다 (첫 회차가 가장 오래, 마지막 회차는 한 달)"
-                            + (dlg.compound ? " · 월복리" : "") + (dlg.afterTax ? " · 세후" : "")
-                          : "월 이자: " + backend.won(backend.monthlyInterest(dlg.amount, dlg.rate)
-                                                     * (dlg.afterTax ? 1 - (dlg.info.taxRate || 15.4) / 100 : 1))
-                            + (dlg.afterTax ? " (세후)" : "")
-                            + (dlg.compound ? "  ·  복리라 이자를 빼지 않고 예금에 쌓습니다" : "")
+                          ? qsTr("이자는 넣은 달수만큼 붙습니다 (첫 회차가 가장 오래, 마지막 회차는 한 달)")
+                            + (dlg.compound ? qsTr(" · 월복리") : "") + (dlg.afterTax ? qsTr(" · 세후") : "")
+                          : qsTr("월 이자: %1").arg(backend.won(backend.monthlyInterest(dlg.amount, dlg.rate)
+                                                     * (dlg.afterTax ? 1 - (dlg.info.taxRate || 15.4) / 100 : 1), backend.uiRev))
+                            + (dlg.afterTax ? qsTr(" (세후)") : "")
+                            + (dlg.compound ? qsTr("  ·  복리라 이자를 빼지 않고 예금에 쌓습니다") : "")
                     color: Theme.textDim; font.pixelSize: 12
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true; Layout.preferredWidth: 1
@@ -690,7 +703,7 @@ Popup {
                 CheckBox {
                     id: principalCheck
                     visible: dlg.info.isLoan
-                    text: "대출 원금을 보유 자금에 포함"
+                    text: qsTr("대출 원금을 보유 자금에 포함")
                 }
                 // 보증금·매매가는 쓴 돈이 아니라 맡겨 둔 돈이다. 켜면 보유 자금에
                 // 그대로 남아 순 자본이 그만큼 오른다 (돌려받을 때도 튀지 않는다).
@@ -699,15 +712,15 @@ Popup {
                     objectName: "assetCheck"
                     visible: dlg.info.canBeAsset === true
                     text: dlg.housingType === "buy"
-                          ? "집값을 자산으로 보아 순 자본에 포함"
-                          : "보증금을 자산으로 보아 순 자본에 포함"
+                          ? qsTr("집값을 자산으로 보아 순 자본에 포함")
+                          : qsTr("보증금을 자산으로 보아 순 자본에 포함")
                 }
                 Text {
                     visible: assetCheck.visible
                     Layout.fillWidth: true; Layout.preferredWidth: 1
                     text: assetCheck.checked
-                          ? "맡겨 둔 동안 순 자본에 그대로 남습니다 (현금이 보증금으로 모양만 바뀝니다). 돌려받는 달에도 순 자본은 그대로입니다."
-                          : "끄면 맡기는 순간 순 자본에서 빠지고, 반환일에 다시 들어옵니다 (예전과 같습니다)."
+                          ? qsTr("맡겨 둔 동안 순 자본에 그대로 남습니다 (현금이 보증금으로 모양만 바뀝니다). 돌려받는 달에도 순 자본은 그대로입니다.")
+                          : qsTr("끄면 맡기는 순간 순 자본에서 빠지고, 반환일에 다시 들어옵니다 (예전과 같습니다).")
                     color: Theme.textDim; font.pixelSize: 11; wrapMode: Text.Wrap
                 }
             }
@@ -718,18 +731,20 @@ Popup {
                 spacing: 6
                 visible: dlg.info.isLoan
 
-                Text { text: "상환 방식"; color: Theme.text; font.pixelSize: 13; font.bold: true }
+                Text { text: qsTr("상환 방식"); color: Theme.text; font.pixelSize: 13; font.bold: true }
                 ComboBox {
                     id: methodBox
                     Layout.fillWidth: true
-                    model: backend.repayMethods
+                    model: backend.repayMethods.map(function (m) {
+                        return { value: m.value, label: backend.tr(m.label, backend.uiRev) }
+                    })
                     textRole: "label"
                     valueRole: "value"
                     onActivated: dlg.repayMethod = methodBox.currentValue
                 }
                 SliderInput {
                     visible: dlg.repayMethod === "rate"
-                    label: "매달 원금의"
+                    label: qsTr("매달 원금의")
                     value: dlg.monthlyRepayRate
                     from: 0; to: 10; stepSize: 0.1; decimals: 1
                     suffix: "%"
@@ -757,10 +772,10 @@ Popup {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                     color: Theme.textDim; font.pixelSize: 11
-                    text: dlg.repayMethod === "bullet" ? "기간 동안 이자만 내고 만기에 원금을 한 번에 갚습니다."
-                        : dlg.repayMethod === "equal_principal" ? "매달 같은 원금을 갚아 잔액이 일정하게 줄고, 이자가 줄어 상환액도 매달 줄어듭니다."
-                        : dlg.repayMethod === "equal_payment" ? "매달 내는 돈이 같습니다. 은행 대출에서 가장 흔한 방식입니다."
-                        : "원금의 일정 비율을 매달 갚습니다. 만기가 없어도 됩니다."
+                    text: dlg.repayMethod === "bullet" ? qsTr("기간 동안 이자만 내고 만기에 원금을 한 번에 갚습니다.")
+                        : dlg.repayMethod === "equal_principal" ? qsTr("매달 같은 원금을 갚아 잔액이 일정하게 줄고, 이자가 줄어 상환액도 매달 줄어듭니다.")
+                        : dlg.repayMethod === "equal_payment" ? qsTr("매달 내는 돈이 같습니다. 은행 대출에서 가장 흔한 방식입니다.")
+                        : qsTr("원금의 일정 비율을 매달 갚습니다. 만기가 없어도 됩니다.")
                 }
             }
 
@@ -772,15 +787,15 @@ Popup {
 
                 RowLayout {
                     Layout.fillWidth: true
-                    Text { text: "중도 상환"; color: Theme.text; font.pixelSize: 13; font.bold: true }
+                    Text { text: qsTr("중도 상환"); color: Theme.text; font.pixelSize: 13; font.bold: true }
                     Text {
                         visible: repModel.count > 0
-                        text: repModel.count + "건"
+                        text: qsTr("%1건").arg(repModel.count)
                         color: Theme.textDim; font.pixelSize: 12
                     }
                     Item { Layout.fillWidth: true }
                     Button {
-                        text: "＋ 상환 추가"
+                        text: qsTr("＋ 상환 추가")
                         flat: true
                         leftPadding: 10; rightPadding: 10
                         onClicked: repModel.append({ date: dlg.startDate || backend.basisDate, amount: 0 })
@@ -789,7 +804,7 @@ Popup {
 
                 Text {
                     visible: repModel.count === 0
-                    text: "상환 일정이 없습니다. 상환하면 그 달부터 잔액이 줄어 이자가 감소합니다."
+                    text: qsTr("상환 일정이 없습니다. 상환하면 그 달부터 잔액이 줄어 이자가 감소합니다.")
                     color: Theme.textDim; font.pixelSize: 11; wrapMode: Text.Wrap; Layout.fillWidth: true
                 }
 
@@ -813,7 +828,7 @@ Popup {
                             DateField {
                                 Layout.fillWidth: false
                                 Layout.preferredWidth: 160
-                                label: "상환일"
+                                label: qsTr("상환일")
                                 value: repRow.model.date
                                 onEdited: (v) => repModel.setProperty(repRow.index, "date", v)
                             }
@@ -823,7 +838,7 @@ Popup {
                                 topPadding: 8; bottomPadding: 8
                                 font.pixelSize: 14
                                 horizontalAlignment: Text.AlignRight
-                                placeholderText: "상환액"
+                                placeholderText: qsTr("상환액")
                                 validator: RegularExpressionValidator { regularExpression: /[0-9,]*/ }
                                 text: Number(repRow.model.amount).toLocaleString(Qt.locale("en_US"), "f", 0)
                                 onTextEdited: {
@@ -836,7 +851,7 @@ Popup {
                                 }
                                 onEditingFinished: repModel.setProperty(repRow.index, "amount", parseFloat(text.replace(/,/g, "")) || 0)
                             }
-                            Text { text: "원"; color: Theme.textDim }
+                            Text { text: backend.currencyUnit; color: Theme.textDim }
                             ToolButton {
                                 text: "✕"; implicitWidth: 32
                                 Material.foreground: Theme.red
@@ -851,7 +866,8 @@ Popup {
                     text: {
                         var total = 0
                         for (var i = 0; i < repModel.count; i++) total += Number(repModel.get(i).amount) || 0
-                        return "상환 합계 " + backend.won(total) + "  →  잔액 " + backend.won(Math.max(0, dlg.amount - total))
+                        return qsTr("상환 합계 %1  →  잔액 %2").arg(backend.won(total, backend.uiRev))
+                                                             .arg(backend.won(Math.max(0, dlg.amount - total), backend.uiRev))
                     }
                     color: Theme.textDim; font.pixelSize: 12
                 }
@@ -860,9 +876,9 @@ Popup {
             RowLayout {
                 Layout.alignment: Qt.AlignRight
                 spacing: 8
-                Button { text: "취소"; flat: true; onClicked: dlg.close() }
+                Button { text: qsTr("취소"); flat: true; onClicked: dlg.close() }
                 Button {
-                    text: dlg.editRow < 0 ? "추가" : "저장"
+                    text: dlg.editRow < 0 ? qsTr("추가") : qsTr("저장")
                     highlighted: true
                     enabled: dlg.datesValid()
                     onClicked: dlg.submit()

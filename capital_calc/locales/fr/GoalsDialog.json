@@ -1,0 +1,12 @@
+{
+  "중간 목표": "Étapes",
+  "최종 목표(%1) 로 가는 길에 거쳐 갈 지점을 적어 둡니다. '1차 전세금' · '2차 매수' 처럼요. 그래프에 선이 그어지고, 목표 카드에 언제 닿는지 나옵니다.": "Définissez des étapes vers votre objectif final (%1), p. ex. « Caution jeonse » · « Achat du logement ». Chacune trace une ligne sur le graphique, et la carte d'objectif indique quand vous l'atteindrez.",
+  "아직 중간 목표가 없습니다.": "Aucune étape pour l'instant.",
+  "이름 (1차 전세금 …)": "Nom (caution jeonse …)",
+  "이 중간 목표를 지웁니다": "Supprimer cette étape",
+  "새 중간 목표 이름": "Nom de la nouvelle étape",
+  "금액": "Montant",
+  "추가": "Ajouter",
+  "최종 목표 금액은 위쪽 '목표 자본금' 에서 정합니다.": "Le montant de l'objectif final se règle dans « Objectif de capital » ci-dessus.",
+  "닫기": "Fermer"
+}

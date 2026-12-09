@@ -123,7 +123,7 @@ Popup {
         spacing: 12
 
         Text {
-            text: dlg.editRow < 0 ? "내역 추가" : "내역 수정"
+            text: dlg.editRow < 0 ? qsTr("내역 추가") : qsTr("내역 수정")
             color: Theme.text; font.pixelSize: 18; font.bold: true
         }
 
@@ -133,7 +133,7 @@ Popup {
             DateField {
                 id: dateField
                 Layout.fillWidth: true
-                label: "날짜"
+                label: qsTr("날짜")
                 value: dlg.entryDate
                 onEdited: (v) => dlg.entryDate = v
             }
@@ -144,6 +144,8 @@ Popup {
                 model: backend.ledgerCategories
                 textRole: "value"
                 valueRole: "value"
+                // 값은 원문 그대로 두고(비교·되돌려 보내는 값), 보이는 글자만 옮긴다
+                displayText: backend.tr(currentText, backend.uiRev)
                 delegate: CategoryItem { box: catBox }
                 onActivated: dlg.category = catBox.currentValue
                 // 목록이 늘어나도 고른 분류를 계속 가리키게
@@ -162,7 +164,7 @@ Popup {
                 implicitWidth: 34; implicitHeight: 40
                 checkable: true
                 ToolTip.visible: hovered; ToolTip.delay: 600
-                ToolTip.text: "분류를 직접 만듭니다"
+                ToolTip.text: qsTr("분류를 직접 만듭니다")
                 onToggled: if (checked) { newCatName.text = ""; newCatName.forceActiveFocus() }
             }
             ToolButton {
@@ -171,7 +173,7 @@ Popup {
                 Material.foreground: Theme.red
                 visible: dlg.categoryIsCustom && !newCatButton.checked
                 ToolTip.visible: hovered; ToolTip.delay: 600
-                ToolTip.text: "직접 만든 이 분류를 지웁니다"
+                ToolTip.text: qsTr("직접 만든 이 분류를 지웁니다")
                 onClicked: {
                     if (backend.removeLedgerCategory(dlg.category) === "")
                         dlg.setCategory("식비")
@@ -198,12 +200,12 @@ Popup {
                     id: newCatName
                     objectName: "newCategoryName"
                     Layout.fillWidth: true
-                    placeholderText: "새 분류 이름 (12자까지)"
+                    placeholderText: qsTr("새 분류 이름 (12자까지)")
                     maximumLength: 12
                     onAccepted: dlg.createCategory()
                 }
                 Repeater {
-                    model: [{ k: "cost", t: "지출" }, { k: "income", t: "수입" }]
+                    model: [{ k: "cost", t: qsTr("지출") }, { k: "income", t: qsTr("수입") }]
                     delegate: Rectangle {
                         required property var modelData
                         readonly property bool on: dlg.newCatKind === modelData.k
@@ -220,7 +222,7 @@ Popup {
                     }
                 }
                 Button {
-                    text: "추가"
+                    text: qsTr("추가")
                     highlighted: true
                     enabled: newCatName.text.trim() !== ""
                     onClicked: dlg.createCategory()
@@ -235,7 +237,7 @@ Popup {
             color: dlg.kind === "income" ? Theme.greenSoft : Theme.redSoft
             Text {
                 anchors.centerIn: parent
-                text: dlg.kind === "income" ? "수입으로 기록됩니다" : "지출로 기록됩니다"
+                text: dlg.kind === "income" ? qsTr("수입으로 기록됩니다") : qsTr("지출로 기록됩니다")
                 color: dlg.kind === "income" ? Theme.green : Theme.red
                 font.pixelSize: 12
             }
@@ -244,11 +246,11 @@ Popup {
         SliderInput {
             id: amountInput
             objectName: "entryAmount"
-            label: "금액"
+            label: qsTr("금액")
             value: dlg.amount
             from: 0; to: 10000000; stepSize: 10000
             money: true
-            suffix: "원"
+            suffix: backend.currencyUnit
             onEdited: (v) => dlg.amount = v
         }
 
@@ -258,27 +260,35 @@ Popup {
             TextField {
                 id: nameField
                 Layout.fillWidth: true
-                placeholderText: "쓴 곳 / 받은 곳 (선택)"
+                placeholderText: qsTr("쓴 곳 / 받은 곳 (선택)")
                 onAccepted: dlg.submit()
             }
-            Text { text: "결제수단"; color: Theme.textDim; font.pixelSize: 12 }
+            Text { text: qsTr("결제수단"); color: Theme.textDim; font.pixelSize: 12 }
             ComboBox {
                 id: payBox
                 objectName: "entryPay"
                 Layout.preferredWidth: 130
                 editable: true                       // 목록에 없는 이름도 직접 적는다
                 model: backend.ledgerPays
+                // 목록에는 옮긴 이름을 보이되, 고르면 원문이 칸에 들어간다 (저장되는 값)
+                delegate: ItemDelegate {
+                    required property var modelData
+                    required property int index
+                    width: payBox.width
+                    text: backend.tr(modelData, backend.uiRev)
+                    highlighted: payBox.highlightedIndex === index
+                }
                 onAccepted: dlg.pay = editText.trim()
                 onActivated: dlg.pay = editText.trim()
                 Component.onCompleted: payBox.editText = dlg.pay
                 ToolTip.visible: hovered; ToolTip.delay: 600
-                ToolTip.text: "결제수단 (선택). 목록에 없는 이름도 직접 적을 수 있습니다 — 비우면 '지정 안 함'"
+                ToolTip.text: qsTr("결제수단 (선택). 목록에 없는 이름도 직접 적을 수 있습니다 — 비우면 '지정 안 함'")
             }
         }
         TextField {
             id: noteField
             Layout.fillWidth: true
-            placeholderText: "메모 (선택)"
+            placeholderText: qsTr("메모 (선택)")
             onAccepted: dlg.submit()
         }
 
@@ -291,7 +301,7 @@ Popup {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 6
-                Text { text: "반복"; color: Theme.text; font.pixelSize: 13; font.bold: true }
+                Text { text: qsTr("반복"); color: Theme.text; font.pixelSize: 13; font.bold: true }
                 Item { width: 6 }
                 Repeater {
                     model: [1, 2, 3, 6, 12]
@@ -304,7 +314,7 @@ Popup {
                         TapHandler { onTapped: dlg.repeatMonths = modelData }
                         Text {
                             anchors.centerIn: parent
-                            text: modelData === 1 ? "한 번" : modelData + "달"
+                            text: modelData === 1 ? qsTr("한 번") : qsTr("%1달").arg(modelData)
                             color: parent.on ? "#ffffff" : Theme.textDim
                             font.pixelSize: 11
                         }
@@ -314,7 +324,7 @@ Popup {
             }
             Text {
                 visible: dlg.repeatMonths > 1
-                text: "같은 날짜로 " + dlg.repeatMonths + "개월치가 한 번에 들어갑니다 (말일은 그 달 마지막 날로)."
+                text: qsTr("같은 날짜로 %1개월치가 한 번에 들어갑니다 (말일은 그 달 마지막 날로).").arg(dlg.repeatMonths)
                 color: Theme.textDim; font.pixelSize: 11; wrapMode: Text.Wrap; Layout.fillWidth: true
             }
         }
@@ -323,17 +333,17 @@ Popup {
             Layout.fillWidth: true
             spacing: 8
             Item { Layout.fillWidth: true }
-            Button { text: "취소"; flat: true; onClicked: dlg.close() }
+            Button { text: qsTr("취소"); flat: true; onClicked: dlg.close() }
             Button {
-                text: "저장하고 계속"; flat: true
+                text: qsTr("저장하고 계속"); flat: true
                 visible: dlg.editRow < 0
                 enabled: dateField.valid && dlg.amount > 0
                 onClicked: dlg.submitAndNext()
                 ToolTip.visible: hovered; ToolTip.delay: 500
-                ToolTip.text: "저장한 뒤 팝업을 열어 둡니다 (날짜·분류 유지)"
+                ToolTip.text: qsTr("저장한 뒤 팝업을 열어 둡니다 (날짜·분류 유지)")
             }
             Button {
-                text: "저장"; highlighted: true
+                text: qsTr("저장"); highlighted: true
                 enabled: dateField.valid && dlg.amount > 0
                 onClicked: dlg.submit()
             }

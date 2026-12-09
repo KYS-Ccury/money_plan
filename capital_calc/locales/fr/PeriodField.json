@@ -1,0 +1,11 @@
+{
+  "%1개월": "%1 mois",
+  "%1년": "%1 an(s)",
+  "%1년 %2개월": "%1 an(s) %2 mois",
+  "기간": "Période",
+  "종료일을 한 달 당기기": "Avancer la date de fin d'un mois",
+  "개월 수를 바로 칩니다  ·  ↑↓ 한 달, PageUp/PageDown 한 해": "Saisissez le nombre de mois  ·  ↑↓ un mois, PageUp/PageDown un an",
+  "종료일을 한 달 미루기": "Reculer la date de fin d'un mois",
+  "개월": "mois",
+  "종료일을 기준일 + %1 로": "Date de fin = date de départ + %1"
+}

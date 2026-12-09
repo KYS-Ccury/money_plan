@@ -8,7 +8,7 @@ ColumnLayout {
     property string label: ""
     property string value: ""            // "" 또는 "YYYY-MM-DD"
     property bool optional: false
-    property string placeholder: (label !== "" ? label : "YYYY-MM-DD") + (optional ? " (비우면 계속)" : "")
+    property string placeholder: (label !== "" ? label : "YYYY-MM-DD") + (optional ? qsTr(" (비우면 계속)") : "")
     readonly property bool valid: backend.isValidDate(field.text) && (optional || field.text.trim() !== "")
     property alias inputField: field     // 테스트에서 입력칸을 직접 건드릴 때
     signal edited(string newValue)

@@ -28,7 +28,7 @@ Window {
     // 위쪽 '기간' 하나뿐이라 두 창이 같은 달을 본다.
     property bool futureOpen: false
 
-    title: "항목 목록 — 자본금 계산기"
+    title: qsTr("항목 목록 — 자본금 계산기")
     width: 1100; height: 760
     minimumWidth: 560; minimumHeight: 380
     color: Theme.bg
@@ -74,14 +74,14 @@ Window {
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
-            Text { text: "항목 목록"; color: Theme.text; font.pixelSize: 17; font.bold: true }
+            Text { text: qsTr("항목 목록"); color: Theme.text; font.pixelSize: 17; font.bold: true }
             Text {
                 text: backend.scenarioNames[backend.activeScenario] || ""
                 color: Theme.accent; font.pixelSize: 12
             }
             Text {
                 Layout.fillWidth: true
-                text: "같은 계획을 봅니다 — 여기서 고친 것도 본 창에 바로 비칩니다"
+                text: qsTr("같은 계획을 봅니다 — 여기서 고친 것도 본 창에 바로 비칩니다")
                 color: Theme.textDim; font.pixelSize: 11; elide: Text.ElideRight
             }
             // 미래 보기가 견주는 시점이 이 기간이다 — 그래서 **이 창에서도**
@@ -92,17 +92,17 @@ Window {
             }
             Button {
                 objectName: "itemWindowAdd"
-                text: "＋ 항목 추가"
+                text: qsTr("＋ 항목 추가")
                 highlighted: true
                 onClicked: inner.openAdd()
             }
             Button {
                 objectName: "itemWindowDock"
-                text: "본 창으로"
+                text: qsTr("본 창으로")
                 flat: true; leftPadding: 10; rightPadding: 10
                 onClicked: w.putBack()
                 ToolTip.visible: hovered; ToolTip.delay: 500
-                ToolTip.text: "항목 목록을 본 창 안으로 다시 넣습니다 (Ctrl+Shift+1). 창을 닫아도 같습니다"
+                ToolTip.text: qsTr("항목 목록을 본 창 안으로 다시 넣습니다 (Ctrl+Shift+1). 창을 닫아도 같습니다")
             }
         }
 

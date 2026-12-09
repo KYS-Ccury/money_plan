@@ -56,12 +56,12 @@ Rectangle {
             }
             ColumnLayout {
                 spacing: 0
-                Text { text: "자본금 계산기"; color: Theme.text; font.pixelSize: 17; font.bold: true }
+                Text { text: qsTr("자본금 계산기"); color: Theme.text; font.pixelSize: 17; font.bold: true }
                 Text {
                     text: "v" + backend.version
                     color: Theme.textDim; font.pixelSize: 9
                     ToolTip.visible: verHover.hovered; ToolTip.delay: 500
-                    ToolTip.text: "무엇이 바뀌었는지는 CHANGELOG.md 에 적혀 있습니다"
+                    ToolTip.text: qsTr("무엇이 바뀌었는지는 CHANGELOG.md 에 적혀 있습니다")
                     HoverHandler { id: verHover }
                 }
             }
@@ -75,9 +75,9 @@ Rectangle {
             Layout.fillWidth: true
             spacing: 5
             Repeater {
-                model: [{ m: "plan", t: "계획", g: "▤" },
-                        { m: "ledger", t: "가계부", g: "▦" },
-                        { m: "overview", t: "한눈에", g: "◎" }]
+                model: [{ m: "plan", t: qsTr("계획"), g: "▤" },
+                        { m: "ledger", t: qsTr("가계부"), g: "▦" },
+                        { m: "overview", t: qsTr("한눈에"), g: "◎" }]
                 delegate: Rectangle {
                     id: nav
                     required property var modelData
@@ -135,18 +135,18 @@ Rectangle {
                             ToolTip.text: {
                                 if (nav.modelData.m === "ledger")
                                     return bar.ledgerPopped
-                                         ? "가계부를 본 창 안으로 되돌립니다 (Ctrl+Shift+2)"
-                                         : "가계부만 다른 창으로 떼어 냅니다 (Ctrl+Shift+2)"
+                                         ? qsTr("가계부를 본 창 안으로 되돌립니다 (Ctrl+Shift+2)")
+                                         : qsTr("가계부만 다른 창으로 떼어 냅니다 (Ctrl+Shift+2)")
                                 return bar.itemsPopped
-                                     ? "항목 목록을 본 창 안으로 되돌립니다 (Ctrl+Shift+1)"
-                                     : "항목 목록만 다른 창으로 떼어 냅니다 (Ctrl+Shift+1)"
+                                     ? qsTr("항목 목록을 본 창 안으로 되돌립니다 (Ctrl+Shift+1)")
+                                     : qsTr("항목 목록만 다른 창으로 떼어 냅니다 (Ctrl+Shift+1)")
                             }
                         }
                     }
                     HoverHandler { id: navHover }
                     TapHandler { onTapped: bar.modePicked(nav.modelData.m) }
                     ToolTip.visible: navHover.hovered && nav.popped && !navPopHover.hovered
-                    ToolTip.text: "가계부는 따로 띄운 창에 있습니다 (눌러 그 창으로)"
+                    ToolTip.text: qsTr("가계부는 따로 띄운 창에 있습니다 (눌러 그 창으로)")
                 }
             }
         }
@@ -161,7 +161,7 @@ Rectangle {
             Layout.leftMargin: 7; Layout.rightMargin: 4
             spacing: 6
             Text {
-                text: "시나리오"
+                text: qsTr("시나리오")
                 color: Theme.textDim; font.pixelSize: 10; font.bold: true
             }
             Item { Layout.fillWidth: true }
@@ -170,7 +170,7 @@ Rectangle {
                 implicitWidth: 24; implicitHeight: 24
                 onClicked: backend.addScenario()
                 ToolTip.visible: hovered; ToolTip.delay: 500
-                ToolTip.text: "빈 시나리오 추가 (기간·목표·기준일은 지금 것을 이어받습니다)"
+                ToolTip.text: qsTr("빈 시나리오 추가 (기간·목표·기준일은 지금 것을 이어받습니다)")
             }
         }
 
@@ -220,7 +220,7 @@ Rectangle {
                             Layout.fillWidth: true; elide: Text.ElideRight
                         }
                         Text {
-                            text: sc.on ? "보는 중" : "누르면 전환"
+                            text: sc.on ? qsTr("보는 중") : qsTr("누르면 전환")
                             color: Theme.textDim; font.pixelSize: 9
                             Layout.fillWidth: true; elide: Text.ElideRight
                         }
@@ -232,7 +232,7 @@ Rectangle {
                     onDoubleTapped: bar.renameRequested(sc.index, sc.modelData)
                 }
                 ToolTip.visible: scHover.hovered; ToolTip.delay: 600
-                ToolTip.text: "클릭: 전환  ·  더블클릭: 이름 변경"
+                ToolTip.text: qsTr("클릭: 전환  ·  더블클릭: 이름 변경")
             }
         }
 
@@ -256,7 +256,7 @@ Rectangle {
                 spacing: 12
                 Text { text: "⚙"; color: Theme.textDim; font.pixelSize: 14 }
                 Text {
-                    text: "설정  ·  바탕색"
+                    text: qsTr("설정  ·  바탕색")
                     color: Theme.textDim; font.pixelSize: 12
                     Layout.fillWidth: true
                 }
@@ -264,25 +264,25 @@ Rectangle {
             HoverHandler { id: setHover }
             TapHandler { onTapped: bar.settingsRequested() }
             ToolTip.visible: setHover.hovered; ToolTip.delay: 500
-            ToolTip.text: "바탕색을 고릅니다 (이 PC 에만 저장됩니다)"
+            ToolTip.text: qsTr("바탕색을 고릅니다 (이 PC 에만 저장됩니다)")
         }
 
         Button {
             objectName: "itemWindowButtonSide"
             Layout.fillWidth: true
             flat: true
-            text: bar.itemsPopped ? "항목 목록 본 창으로" : "항목 목록 따로 띄우기"
+            text: bar.itemsPopped ? qsTr("항목 목록 본 창으로") : qsTr("항목 목록 따로 띄우기")
             font.pixelSize: 10
             onClicked: bar.itemsPopRequested()
             ToolTip.visible: hovered; ToolTip.delay: 500
-            ToolTip.text: "목록만 큰 창으로 떼어 냅니다 — 항목이 많을 때 (Ctrl+Shift+1)"
+            ToolTip.text: qsTr("목록만 큰 창으로 떼어 냅니다 — 항목이 많을 때 (Ctrl+Shift+1)")
         }
 
         Button {
             objectName: "ledgerWindowButtonSide"
             Layout.fillWidth: true
             flat: true
-            text: bar.ledgerPopped ? "가계부 본 창으로" : "가계부 따로 띄우기"
+            text: bar.ledgerPopped ? qsTr("가계부 본 창으로") : qsTr("가계부 따로 띄우기")
             font.pixelSize: 10
             onClicked: bar.ledgerPopRequested()
         }
@@ -291,7 +291,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.leftMargin: 7
             Layout.topMargin: 8
-            text: "시나리오를 나란히 두고 비교합니다.\n숫자는 모두 지금 고른 시나리오 기준입니다."
+            text: qsTr("시나리오를 나란히 두고 비교합니다.\n숫자는 모두 지금 고른 시나리오 기준입니다.")
             color: Theme.textDim; font.pixelSize: 9; lineHeight: 1.6
             wrapMode: Text.Wrap
         }

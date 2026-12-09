@@ -70,22 +70,21 @@ Popup {
 
     FileDialog {
         id: fileDialog
-        title: "계획 항목 가져오기"
+        title: qsTr("계획 항목 가져오기")
         fileMode: FileDialog.OpenFile
-        nameFilters: ["가져올 수 있는 파일 (*.csv *.xlsx *.xlsm *.xls *.txt *.tsv)",
-                      "CSV (*.csv)", "엑셀 (*.xlsx *.xlsm *.xls)", "텍스트 (*.txt *.tsv)",
-                      "모든 파일 (*)"]
+        nameFilters: [qsTr("가져올 수 있는 파일 (*.csv *.xlsx *.xlsm *.xls *.txt *.tsv)"),
+                      "CSV (*.csv)", qsTr("엑셀 (*.xlsx *.xlsm *.xls)"), qsTr("텍스트 (*.txt *.tsv)"),
+                      qsTr("모든 파일 (*)")]
         onAccepted: backend.previewPlanImportFile(selectedFile.toString())
     }
 
     contentItem: ColumnLayout {
         spacing: 12
 
-        Text { text: "계획 가져오기"; color: Theme.text; font.pixelSize: 18; font.bold: true }
+        Text { text: qsTr("계획 가져오기"); color: Theme.text; font.pixelSize: 18; font.bold: true }
         Text {
             Layout.fillWidth: true
-            text: "엑셀·CSV·메모장에 적어 둔 항목을 읽어 옵니다. 머리글(이름·분류·금액·연이율·시작일…)을 "
-                  + "찾아 짝지어 읽습니다. 이 앱에서 엑셀로 내보낸 파일의 '항목' 시트도 그대로 들어옵니다."
+            text: qsTr("엑셀·CSV·메모장에 적어 둔 항목을 읽어 옵니다. 머리글(이름·분류·금액·연이율·시작일…)을 찾아 짝지어 읽습니다. 이 앱에서 엑셀로 내보낸 파일의 '항목' 시트도 그대로 들어옵니다.")
             color: Theme.textDim; font.pixelSize: 12; wrapMode: Text.Wrap
         }
 
@@ -94,14 +93,14 @@ Popup {
             spacing: 8
             Button {
                 objectName: "planImportPickFile"
-                text: "파일 고르기…"
+                text: qsTr("파일 고르기…")
                 highlighted: true
                 onClicked: fileDialog.open()
             }
             Text {
                 Layout.fillWidth: true
                 text: dlg.info.source ? dlg.info.source + "  ·  " + (dlg.info.how || "")
-                                      : "CSV · 엑셀(.xlsx) · 텍스트(.txt)"
+                                      : qsTr("CSV · 엑셀(.xlsx) · 텍스트(.txt)")
                 color: Theme.textDim; font.pixelSize: 12; elide: Text.ElideRight
             }
         }
@@ -112,11 +111,11 @@ Popup {
             spacing: 4
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: "또는 그냥 붙여넣기"; color: Theme.text; font.pixelSize: 13 }
+                Text { text: qsTr("또는 그냥 붙여넣기"); color: Theme.text; font.pixelSize: 13 }
                 Item { Layout.fillWidth: true }
                 Button {
                     objectName: "planImportReadPasted"
-                    text: "읽기"; flat: true; leftPadding: 10; rightPadding: 10
+                    text: qsTr("읽기"); flat: true; leftPadding: 10; rightPadding: 10
                     enabled: pasteArea.text.trim() !== ""
                     onClicked: dlg.readPasted()
                 }
@@ -133,7 +132,7 @@ Popup {
                     TextArea {
                         id: pasteArea
                         objectName: "planImportPasteArea"
-                        placeholderText: "월급  월 수입  3,200,000\n청약  적금  200,000  2.1%\n전세 보증금  주거  150,000,000"
+                        placeholderText: qsTr("월급  월 수입  3,200,000\n청약  적금  200,000  2.1%\n전세 보증금  주거  150,000,000")
                         placeholderTextColor: Theme.textDim
                         color: Theme.text
                         font.pixelSize: 12
@@ -152,26 +151,26 @@ Popup {
             spacing: 12
             visible: dlg.info.count > 0
             Text {
-                text: dlg.info.count + "개"
+                text: qsTr("%1개").arg(dlg.info.count)
                 color: Theme.text; font.pixelSize: 15; font.bold: true
             }
             Text {
-                text: "새로 " + dlg.info.fresh + "개"
-                      + (dlg.info.dupes > 0 ? "  ·  이미 있는 " + dlg.info.dupes + "개" : "")
+                text: qsTr("새로 %1개").arg(dlg.info.fresh)
+                      + (dlg.info.dupes > 0 ? qsTr("  ·  이미 있는 %1개").arg(dlg.info.dupes) : "")
                 color: Theme.textDim; font.pixelSize: 12
             }
             Item { Layout.fillWidth: true }
             Text {
                 visible: dlg.info.capital > 0
-                text: "자본 " + backend.won(dlg.info.capital); color: Theme.text; font.pixelSize: 12
+                text: qsTr("자본 %1").arg(backend.won(dlg.info.capital, backend.uiRev)); color: Theme.text; font.pixelSize: 12
             }
             Text {
                 visible: dlg.info.income > 0
-                text: "수입 " + backend.won(dlg.info.income); color: Theme.green; font.pixelSize: 12
+                text: qsTr("수입 %1").arg(backend.won(dlg.info.income, backend.uiRev)); color: Theme.green; font.pixelSize: 12
             }
             Text {
                 visible: dlg.info.cost > 0
-                text: "지출 " + backend.won(dlg.info.cost); color: Theme.red; font.pixelSize: 12
+                text: qsTr("지출 %1").arg(backend.won(dlg.info.cost, backend.uiRev)); color: Theme.red; font.pixelSize: 12
             }
         }
 
@@ -179,8 +178,8 @@ Popup {
             Layout.fillWidth: true
             visible: dlg.info.ok === false && dlg.info.problemCount > 0
             // 바인딩은 visible 과 상관없이 계산된다 — 아직 아무것도 안 읽었으면 info 가 {} 다
-            text: "읽지 못했습니다. "
-                  + (dlg.info.problems && dlg.info.problems.length > 0 ? dlg.info.problems[0] : "")
+            text: qsTr("읽지 못했습니다. %1")
+                  .arg(dlg.info.problems && dlg.info.problems.length > 0 ? dlg.info.problems[0] : "")
             color: Theme.red; font.pixelSize: 12; wrapMode: Text.Wrap
         }
 
@@ -193,7 +192,7 @@ Popup {
             RowLayout {
                 spacing: 8
                 Text {
-                    text: "비밀번호"; color: Theme.text; font.pixelSize: 13
+                    text: qsTr("비밀번호"); color: Theme.text; font.pixelSize: 13
                 }
                 TextField {
                     id: pwField
@@ -201,13 +200,13 @@ Popup {
                     Layout.preferredWidth: 240
                     implicitHeight: 34
                     echoMode: TextInput.Password
-                    placeholderText: "엑셀 파일 비밀번호"
+                    placeholderText: qsTr("엑셀 파일 비밀번호")
                     font.pixelSize: 13
                     onAccepted: dlg.unlock()          // 엔터로도 열린다
                 }
                 Button {
                     objectName: "importUnlock"
-                    text: "열기"
+                    text: qsTr("열기")
                     highlighted: true
                     enabled: pwField.text.length > 0
                     onClicked: dlg.unlock()
@@ -217,8 +216,8 @@ Popup {
                     // '틀렸다' 와 '아직 안 넣었다' 가 같아 보이면 안 된다.
                     // backend 가 wrongPassword 로 구분해 준다.
                     text: dlg.info.wrongPassword === true
-                          ? "비밀번호가 맞지 않습니다 — 다시 넣어 주세요"
-                          : "비밀번호는 저장하지 않습니다 (이 창에서만 씁니다)"
+                          ? qsTr("비밀번호가 맞지 않습니다 — 다시 넣어 주세요")
+                          : qsTr("비밀번호는 저장하지 않습니다 (이 창에서만 씁니다)")
                     color: dlg.info.wrongPassword === true ? Theme.red : Theme.textDim
                     font.pixelSize: 11
                     elide: Text.ElideRight
@@ -279,7 +278,7 @@ Popup {
                             visible: prow.known
                             // 똑같은 것과 '이름만 같은 것' 을 갈라 보여 준다 —
                             // 뒤엣것은 가져온 뒤에 금액·분류를 고쳐 둔 항목이다
-                            text: modelData.dupe ? "이미 있음" : "이름이 같음"
+                            text: modelData.dupe ? qsTr("이미 있음") : qsTr("이름이 같음")
                             color: Theme.yellow; font.pixelSize: 10
                         }
                         Text {
@@ -297,7 +296,7 @@ Popup {
             visible: dlg.info.problemCount > 0 && dlg.info.count > 0
             spacing: 2
             Text {
-                text: "못 읽은 줄 " + dlg.info.problemCount + "개 (그냥 건너뜁니다)"
+                text: qsTr("못 읽은 줄 %1개 (그냥 건너뜁니다)").arg(dlg.info.problemCount)
                 color: Theme.yellow; font.pixelSize: 11
             }
             Repeater {
@@ -318,18 +317,18 @@ Popup {
             spacing: 10
             CheckBox {
                 objectName: "planImportSkipDupes"
-                text: "이미 있는 항목은 건너뛰기"
+                text: qsTr("이미 있는 항목은 건너뛰기")
                 enabled: !dlg.replaceAll
                 checked: dlg.skipDupes
                 onToggled: dlg.skipDupes = checked
             }
             CheckBox {
                 objectName: "planImportReplace"
-                text: "지금 항목을 모두 지우고 새로 채우기"
+                text: qsTr("지금 항목을 모두 지우고 새로 채우기")
                 checked: dlg.replaceAll
                 onToggled: dlg.replaceAll = checked
                 ToolTip.visible: hovered; ToolTip.delay: 500
-                ToolTip.text: "엑셀에서 고쳐 온 것을 통째로 되돌려 넣을 때 씁니다 (Ctrl+Z 로 되돌릴 수 있습니다)"
+                ToolTip.text: qsTr("엑셀에서 고쳐 온 것을 통째로 되돌려 넣을 때 씁니다 (Ctrl+Z 로 되돌릴 수 있습니다)")
             }
             Item { Layout.fillWidth: true }
         }
@@ -341,15 +340,15 @@ Popup {
                 Layout.fillWidth: true
                 visible: dlg.info.count > 0
                 text: dlg.replaceAll
-                      ? "지금 시나리오의 항목을 모두 지우고 읽어 온 것으로 채웁니다."
-                      : "분류를 못 알아본 줄은 건너뜁니다. 목표·기간·시나리오는 건드리지 않습니다."
+                      ? qsTr("지금 시나리오의 항목을 모두 지우고 읽어 온 것으로 채웁니다.")
+                      : qsTr("분류를 못 알아본 줄은 건너뜁니다. 목표·기간·시나리오는 건드리지 않습니다.")
                 color: dlg.replaceAll ? Theme.yellow : Theme.textDim
                 font.pixelSize: 11; wrapMode: Text.Wrap
             }
-            Button { text: "취소"; flat: true; onClicked: dlg.close() }
+            Button { text: qsTr("취소"); flat: true; onClicked: dlg.close() }
             Button {
                 objectName: "planImportApply"
-                text: dlg.addCount > 0 ? dlg.addCount + "개 가져오기" : "가져오기"
+                text: dlg.addCount > 0 ? qsTr("%1개 가져오기").arg(dlg.addCount) : qsTr("가져오기")
                 highlighted: true
                 enabled: dlg.addCount > 0
                 onClicked: dlg.apply()

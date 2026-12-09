@@ -65,22 +65,21 @@ Popup {
 
     FileDialog {
         id: fileDialog
-        title: "가계부 내역 가져오기"
+        title: qsTr("가계부 내역 가져오기")
         fileMode: FileDialog.OpenFile
-        nameFilters: ["가져올 수 있는 파일 (*.csv *.xlsx *.xlsm *.xls *.txt *.tsv)",
-                      "CSV (*.csv)", "엑셀 (*.xlsx *.xlsm *.xls)", "텍스트 (*.txt *.tsv)",
-                      "모든 파일 (*)"]
+        nameFilters: [qsTr("가져올 수 있는 파일 (*.csv *.xlsx *.xlsm *.xls *.txt *.tsv)"),
+                      "CSV (*.csv)", qsTr("엑셀 (*.xlsx *.xlsm *.xls)"), qsTr("텍스트 (*.txt *.tsv)"),
+                      qsTr("모든 파일 (*)")]
         onAccepted: backend.previewImportFile(selectedFile.toString())
     }
 
     contentItem: ColumnLayout {
         spacing: 12
 
-        Text { text: "가계부 가져오기"; color: Theme.text; font.pixelSize: 18; font.bold: true }
+        Text { text: qsTr("가계부 가져오기"); color: Theme.text; font.pixelSize: 18; font.bold: true }
         Text {
             Layout.fillWidth: true
-            text: "은행·카드사에서 내려받은 CSV·엑셀, 메모장에 적어 둔 글을 그대로 읽습니다. "
-                  + "머리글(날짜·금액·내용…)을 찾아 짝지어 읽고, 머리글이 없으면 줄마다 날짜와 금액을 찾습니다."
+            text: qsTr("은행·카드사에서 내려받은 CSV·엑셀, 메모장에 적어 둔 글을 그대로 읽습니다. 머리글(날짜·금액·내용…)을 찾아 짝지어 읽고, 머리글이 없으면 줄마다 날짜와 금액을 찾습니다.")
             color: Theme.textDim; font.pixelSize: 12; wrapMode: Text.Wrap
         }
 
@@ -89,14 +88,14 @@ Popup {
             spacing: 8
             Button {
                 objectName: "importPickFile"
-                text: "파일 고르기…"
+                text: qsTr("파일 고르기…")
                 highlighted: true
                 onClicked: fileDialog.open()
             }
             Text {
                 Layout.fillWidth: true
                 text: dlg.info.source ? dlg.info.source + "  ·  " + (dlg.info.how || "")
-                                      : "CSV · 엑셀(.xlsx) · 텍스트(.txt)"
+                                      : qsTr("CSV · 엑셀(.xlsx) · 텍스트(.txt)")
                 color: Theme.textDim; font.pixelSize: 12; elide: Text.ElideRight
             }
         }
@@ -107,11 +106,11 @@ Popup {
             spacing: 4
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: "또는 그냥 붙여넣기"; color: Theme.text; font.pixelSize: 13 }
+                Text { text: qsTr("또는 그냥 붙여넣기"); color: Theme.text; font.pixelSize: 13 }
                 Item { Layout.fillWidth: true }
                 Button {
                     objectName: "importReadPasted"
-                    text: "읽기"; flat: true; leftPadding: 10; rightPadding: 10
+                    text: qsTr("읽기"); flat: true; leftPadding: 10; rightPadding: 10
                     enabled: pasteArea.text.trim() !== ""
                     onClicked: dlg.readPasted()
                 }
@@ -128,7 +127,7 @@ Popup {
                     TextArea {
                         id: pasteArea
                         objectName: "importPasteArea"
-                        placeholderText: "11/13  점심  12,000  카드\n11/14  커피  4500"
+                        placeholderText: qsTr("11/13  점심  12,000  카드\n11/14  커피  4500")
                         placeholderTextColor: Theme.textDim
                         color: Theme.text
                         font.pixelSize: 12
@@ -147,12 +146,12 @@ Popup {
             spacing: 12
             visible: dlg.info.count > 0
             Text {
-                text: dlg.info.count + "건"
+                text: qsTr("%1건").arg(dlg.info.count)
                 color: Theme.text; font.pixelSize: 15; font.bold: true
             }
             Text {
-                text: "새로 " + dlg.info.fresh + "건"
-                      + (dlg.info.dupes > 0 ? "  ·  이미 있는 " + dlg.info.dupes + "건" : "")
+                text: qsTr("새로 %1건").arg(dlg.info.fresh)
+                      + (dlg.info.dupes > 0 ? qsTr("  ·  이미 있는 %1건").arg(dlg.info.dupes) : "")
                 color: Theme.textDim; font.pixelSize: 12
             }
             Text {
@@ -162,11 +161,11 @@ Popup {
             Item { Layout.fillWidth: true }
             Text {
                 visible: dlg.info.income > 0
-                text: "+" + backend.won(dlg.info.income); color: Theme.green; font.pixelSize: 13
+                text: "+" + backend.won(dlg.info.income, backend.uiRev); color: Theme.green; font.pixelSize: 13
             }
             Text {
                 visible: dlg.info.cost > 0
-                text: "-" + backend.won(dlg.info.cost); color: Theme.red; font.pixelSize: 13
+                text: "-" + backend.won(dlg.info.cost, backend.uiRev); color: Theme.red; font.pixelSize: 13
             }
         }
 
@@ -175,8 +174,8 @@ Popup {
             visible: dlg.info.ok === false && dlg.info.problemCount > 0
             // 바인딩은 visible 과 상관없이 계산된다. 아직 아무것도 안 읽었으면
             // info 가 {} 라서 problems 가 없다 — 그래서 늘 있는지 보고 꺼낸다
-            text: "읽지 못했습니다. "
-                  + (dlg.info.problems && dlg.info.problems.length > 0 ? dlg.info.problems[0] : "")
+            text: qsTr("읽지 못했습니다. %1")
+                  .arg(dlg.info.problems && dlg.info.problems.length > 0 ? dlg.info.problems[0] : "")
             color: Theme.red; font.pixelSize: 12; wrapMode: Text.Wrap
         }
 
@@ -189,7 +188,7 @@ Popup {
             RowLayout {
                 spacing: 8
                 Text {
-                    text: "비밀번호"; color: Theme.text; font.pixelSize: 13
+                    text: qsTr("비밀번호"); color: Theme.text; font.pixelSize: 13
                 }
                 TextField {
                     id: pwField
@@ -197,13 +196,13 @@ Popup {
                     Layout.preferredWidth: 240
                     implicitHeight: 34
                     echoMode: TextInput.Password
-                    placeholderText: "엑셀 파일 비밀번호"
+                    placeholderText: qsTr("엑셀 파일 비밀번호")
                     font.pixelSize: 13
                     onAccepted: dlg.unlock()          // 엔터로도 열린다
                 }
                 Button {
                     objectName: "importUnlock"
-                    text: "열기"
+                    text: qsTr("열기")
                     highlighted: true
                     enabled: pwField.text.length > 0
                     onClicked: dlg.unlock()
@@ -213,8 +212,8 @@ Popup {
                     // '틀렸다' 와 '아직 안 넣었다' 가 같아 보이면 안 된다.
                     // backend 가 wrongPassword 로 구분해 준다.
                     text: dlg.info.wrongPassword === true
-                          ? "비밀번호가 맞지 않습니다 — 다시 넣어 주세요"
-                          : "비밀번호는 저장하지 않습니다 (이 창에서만 씁니다)"
+                          ? qsTr("비밀번호가 맞지 않습니다 — 다시 넣어 주세요")
+                          : qsTr("비밀번호는 저장하지 않습니다 (이 창에서만 씁니다)")
                     color: dlg.info.wrongPassword === true ? Theme.red : Theme.textDim
                     font.pixelSize: 11
                     elide: Text.ElideRight
@@ -258,7 +257,7 @@ Popup {
                             Layout.preferredWidth: 80
                         }
                         Text {
-                            text: modelData.category !== "" ? modelData.category : "—"
+                            text: modelData.category !== "" ? backend.tr(modelData.category, backend.uiRev) : "—"
                             color: modelData.category !== "" ? Theme.text : Theme.textDim
                             font.pixelSize: 11; Layout.preferredWidth: 90; elide: Text.ElideRight
                         }
@@ -268,13 +267,13 @@ Popup {
                             Layout.fillWidth: true; elide: Text.ElideRight
                         }
                         Text {
-                            text: modelData.pay
+                            text: backend.tr(modelData.pay, backend.uiRev)
                             color: Theme.textDim; font.pixelSize: 11
                             Layout.preferredWidth: 80; elide: Text.ElideRight
                         }
                         Text {
                             visible: modelData.dupe
-                            text: "이미 있음"; color: Theme.yellow; font.pixelSize: 10
+                            text: qsTr("이미 있음"); color: Theme.yellow; font.pixelSize: 10
                         }
                         Text {
                             text: modelData.amountText
@@ -292,7 +291,7 @@ Popup {
             visible: dlg.info.problemCount > 0 && dlg.info.count > 0
             spacing: 2
             Text {
-                text: "못 읽은 줄 " + dlg.info.problemCount + "개 (그냥 건너뜁니다)"
+                text: qsTr("못 읽은 줄 %1개 (그냥 건너뜁니다)").arg(dlg.info.problemCount)
                 color: Theme.yellow; font.pixelSize: 11
             }
             Repeater {
@@ -313,18 +312,26 @@ Popup {
             spacing: 10
             CheckBox {
                 objectName: "importSkipDupes"
-                text: "이미 있는 내역은 건너뛰기"
+                text: qsTr("이미 있는 내역은 건너뛰기")
                 checked: dlg.skipDupes
                 onToggled: dlg.skipDupes = checked
             }
             Item { Layout.fillWidth: true }
-            Text { text: "결제수단이 비어 있으면"; color: Theme.textDim; font.pixelSize: 12 }
+            Text { text: qsTr("결제수단이 비어 있으면"); color: Theme.textDim; font.pixelSize: 12 }
             ComboBox {
                 id: payBox
                 objectName: "importDefaultPay"
                 Layout.preferredWidth: 130
                 editable: true
                 model: backend.ledgerPays
+                // 목록은 원문 그대로 두고(고른 값은 editText 로 백엔드에 간다) 펼친 목록의 글자만 옮긴다
+                delegate: ItemDelegate {
+                    required property var modelData
+                    required property int index
+                    width: payBox.width
+                    text: backend.tr(modelData, backend.uiRev)
+                    highlighted: payBox.highlightedIndex === index
+                }
                 onAccepted: dlg.defaultPay = editText.trim()
                 onActivated: dlg.defaultPay = editText.trim()
                 Component.onCompleted: payBox.editText = ""
@@ -337,15 +344,15 @@ Popup {
             Text {
                 Layout.fillWidth: true
                 visible: dlg.info.count > 0
-                text: "없는 분류는 새로 만들어 넣습니다 (이름이 길거나 겹치면 '기타' 로 넣고 메모에 남깁니다)."
+                text: qsTr("없는 분류는 새로 만들어 넣습니다 (이름이 길거나 겹치면 '기타' 로 넣고 메모에 남깁니다).")
                 color: Theme.textDim; font.pixelSize: 11; wrapMode: Text.Wrap
             }
-            Button { text: "취소"; flat: true; onClicked: dlg.close() }
+            Button { text: qsTr("취소"); flat: true; onClicked: dlg.close() }
             Button {
                 objectName: "importApply"
                 text: {
                     var n = dlg.skipDupes ? dlg.info.fresh : dlg.info.count
-                    return n > 0 ? n + "건 가져오기" : "가져오기"
+                    return n > 0 ? qsTr("%1건 가져오기").arg(n) : qsTr("가져오기")
                 }
                 highlighted: true
                 enabled: (dlg.skipDupes ? dlg.info.fresh : dlg.info.count) > 0

@@ -26,9 +26,9 @@ ColumnLayout {
 
     // 18 → "1년 6개월". 12 로 안 떨어지면 개월로만 읽는다
     function periodText(m) {
-        if (m < 12) return m + "개월"
+        if (m < 12) return qsTr("%1개월").arg(m)
         var y = Math.floor(m / 12), r = m % 12
-        return r === 0 ? y + "년" : y + "년 " + r + "개월"
+        return r === 0 ? qsTr("%1년").arg(y) : qsTr("%1년 %2개월").arg(y).arg(r)
     }
     function commit(v) {
         // 칸을 비우면 parseInt 가 NaN 을 준다. 그대로 넘기면 파이썬 쪽
@@ -42,7 +42,7 @@ ColumnLayout {
     RowLayout {
         spacing: 4
         Text {
-            text: "기간"
+            text: qsTr("기간")
             color: Theme.textDim; font.pixelSize: 12
         }
         ToolButton {
@@ -53,7 +53,7 @@ ColumnLayout {
             // 꾹 누르면 계속 줄어들어 기간이 저도 모르게 멀리 가 버린다 → 한 번에 한 달
             onClicked: box.commit(backend.months - 1)
             ToolTip.visible: hovered; ToolTip.delay: 700
-            ToolTip.text: "종료일을 한 달 당기기"
+            ToolTip.text: qsTr("종료일을 한 달 당기기")
         }
         TextField {
             id: field
@@ -91,7 +91,7 @@ ColumnLayout {
                 function onMonthsChanged() { field.sync() }
             }
             ToolTip.visible: hovered && !activeFocus; ToolTip.delay: 700
-            ToolTip.text: "개월 수를 바로 칩니다  ·  ↑↓ 한 달, PageUp/PageDown 한 해"
+            ToolTip.text: qsTr("개월 수를 바로 칩니다  ·  ↑↓ 한 달, PageUp/PageDown 한 해")
         }
         ToolButton {
             text: "＋"
@@ -100,10 +100,10 @@ ColumnLayout {
             enabled: backend.months < box.maxMonths
             onClicked: box.commit(backend.months + 1)
             ToolTip.visible: hovered; ToolTip.delay: 700
-            ToolTip.text: "종료일을 한 달 미루기"
+            ToolTip.text: qsTr("종료일을 한 달 미루기")
         }
         Text {
-            text: "개월"
+            text: qsTr("개월")
             color: Theme.textDim; font.pixelSize: 12
         }
         // 12 가 넘으면 몇 년 몇 달인지 같이 읽어 준다 (18 → 1년 6개월)
@@ -117,8 +117,9 @@ ColumnLayout {
         visible: !box.compact
         spacing: 4
         Repeater {
-            model: [{t: "3개월", m: 3}, {t: "6개월", m: 6}, {t: "1년", m: 12},
-                    {t: "2년", m: 24}, {t: "3년", m: 36}, {t: "5년", m: 60}]
+            model: [{t: qsTr("%1개월").arg(3), m: 3}, {t: qsTr("%1개월").arg(6), m: 6},
+                    {t: qsTr("%1년").arg(1), m: 12}, {t: qsTr("%1년").arg(2), m: 24},
+                    {t: qsTr("%1년").arg(3), m: 36}, {t: qsTr("%1년").arg(5), m: 60}]
             ToolButton {
                 required property var modelData
                 text: modelData.t
@@ -129,7 +130,7 @@ ColumnLayout {
                 highlighted: backend.months === modelData.m
                 onClicked: box.commit(modelData.m)
                 ToolTip.visible: hovered; ToolTip.delay: 700
-                ToolTip.text: "종료일을 기준일 + " + modelData.t + " 로"
+                ToolTip.text: qsTr("종료일을 기준일 + %1 로").arg(modelData.t)
             }
         }
     }

@@ -12,6 +12,8 @@ from pathlib import Path
 _TMP = Path(tempfile.mkdtemp(prefix="capital_test_")) / "capital_data.json"
 os.environ["CAPITAL_DATA_FILE"] = str(_TMP)
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# 테스트는 한국어 화면·원화를 기준으로 쓴다 (시스템 언어가 영어인 PC 에서도)
+os.environ["CAPITAL_LANG"] = "ko"
 
 
 def pytest_configure(config):

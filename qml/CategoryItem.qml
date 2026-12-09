@@ -18,7 +18,8 @@ ItemDelegate {
     readonly property bool heads: modelData.first === true
 
     width: box ? box.width : implicitWidth
-    text: row.label
+    // label 은 원문 그대로 두고(비교·되돌려 보내는 값), 보이는 글자만 옮긴다
+    text: backend.tr(row.label, backend.uiRev)
     highlighted: box ? box.highlightedIndex === row.index : false
     topPadding: row.heads ? 24 : 7      // 1차 이름이 들어갈 자리
     bottomPadding: 7
@@ -26,7 +27,7 @@ ItemDelegate {
     Text {
         visible: row.heads
         x: 12; y: 4
-        text: row.modelData.group || ""
+        text: row.modelData.group ? backend.tr(row.modelData.group, backend.uiRev) : ""
         color: Theme.accent; font.pixelSize: 10; font.bold: true
     }
 }

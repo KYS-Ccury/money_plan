@@ -19,6 +19,8 @@ from datetime import date
 from enum import Enum
 from pathlib import Path
 
+from .i18n import tr
+
 
 class Category(str, Enum):
     """2차 분류. 저장 파일에는 이 **값(한글 이름)** 이 들어간다.
@@ -1162,7 +1164,7 @@ class Plan:
             out.append({"name": str(g.get("name") or "중간 목표"),
                         "amount": amount, "final": False})
         if self.target > 0:
-            out.append({"name": "최종 목표", "amount": float(self.target), "final": True})
+            out.append({"name": tr("최종 목표"), "amount": float(self.target), "final": True})
         out.sort(key=lambda g: g["amount"])
         return out
 
@@ -1400,6 +1402,9 @@ class Workspace:
     plans: list[Plan] = field(default_factory=list)
     active: int = 0
     ledger: object = None          # Ledger (가계부). 시나리오와 무관하게 하나만 둔다
+    # 숫자가 무슨 돈인지 (KRW·USD…). 빈 값은 '아직 안 정함' — Backend 가 화면 언어의
+    # 기본 통화로 채운다. 이 칸이 없던 예전 파일은 원화로 읽는다 (from_dict).
+    currency: str = ""
 
     def __post_init__(self) -> None:
         from .ledger import Ledger
@@ -1419,7 +1424,8 @@ class Workspace:
     def names(self) -> list[str]:
         return [p.name for p in self.plans]
 
-    def new_name(self, base: str = "시나리오") -> str:
+    def new_name(self, base: str = "") -> str:
+        base = base or tr("시나리오")       # 새로 만드는 이름만 화면 말로 (저장된 이름은 그대로)
         used = set(self.names())
         n = 1
         while f"{base} {n}" in used:
@@ -1439,7 +1445,7 @@ class Workspace:
         i = self.active if index is None else index
         src = self.plans[i]
         p = src.copy()
-        p.name = self.new_name(f"{src.name} 복사")
+        p.name = self.new_name(tr("{name} 복사").format(name=src.name))
         self.plans.insert(i + 1, p)
         self.active = i + 1
         return p
@@ -1467,15 +1473,17 @@ class Workspace:
             "active": self.active,
             "scenarios": [p.to_dict() for p in self.plans],
             "ledger": self.ledger.to_dict(),
+            "currency": self.currency,
         }
 
     @classmethod
     def from_dict(cls, d: dict) -> "Workspace":
         from .ledger import Ledger
         lg = Ledger.from_dict(d.get("ledger"))
+        cur = str(d.get("currency") or "KRW")       # 이 칸이 생기기 전 파일은 모두 원화였다
         if "scenarios" in d:
-            return cls([Plan.from_dict(x) for x in d.get("scenarios", [])], int(d.get("active", 0)), lg)
-        return cls([Plan.from_dict(d)], 0, lg)      # 구버전 파일: 계획 하나
+            return cls([Plan.from_dict(x) for x in d.get("scenarios", [])], int(d.get("active", 0)), lg, cur)
+        return cls([Plan.from_dict(d)], 0, lg, cur)      # 구버전 파일: 계획 하나
 
     def save(self, path: str | Path) -> Path | None:
         """저장. 쓰다가 죽어도 원본이 잘리지 않게 **옆에 다 써 놓고 바꿔친다**.
@@ -1529,6 +1537,7 @@ def sample_plan() -> Plan:
 
 
 def won(v: float) -> str:
-    """원화 표시: 1,234,567원"""
-    sign = "-" if v < 0 else ""
-    return f"{sign}{abs(v):,.0f}원"
+    """돈 표시. 이름은 예전 그대로지만 고른 통화·언어를 따른다 (i18n.money).
+    기본(한국어·원화)은 1,234,567원."""
+    from .i18n import money
+    return money(v)

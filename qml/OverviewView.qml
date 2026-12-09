@@ -146,39 +146,41 @@ Flickable {
             rowSpacing: 12
 
             Tile {
-                label: "지금 보유 자금"
-                value: backend.won(view.plan.capital)
+                label: qsTr("지금 보유 자금")
+                value: backend.won(view.plan.capital, backend.uiRev)
                 // 묶인 돈이 있으면 시나리오 이름 대신 '쓸 수 있는 돈' 을 알려 준다
                 sub: view.plan.tied > 0
-                     ? "쓸 수 있는 돈 " + backend.won(view.plan.capital - view.plan.tied)
-                       + "  ·  묶인 돈 " + backend.won(view.plan.tied)
-                     : view.plan.scenario + "  ·  항목 " + view.plan.itemCount + "개"
+                     ? qsTr("쓸 수 있는 돈 %1  ·  묶인 돈 %2")
+                       .arg(backend.won(view.plan.capital - view.plan.tied, backend.uiRev))
+                       .arg(backend.won(view.plan.tied, backend.uiRev))
+                     : qsTr("%1  ·  항목 %2개").arg(view.plan.scenario).arg(view.plan.itemCount)
                 valueColor: Theme.green
             }
             Tile {
-                label: view.plan.months + "개월 후 순 자본"
-                value: backend.won(view.plan.net)
+                label: qsTr("%1개월 후 순 자본").arg(view.plan.months)
+                value: backend.won(view.plan.net, backend.uiRev)
                 sub: view.plan.basis + " ~ " + view.plan.end
                 valueColor: view.plan.net >= 0 ? Theme.green : Theme.red
             }
             Tile {
-                label: view.plan.target > 0 ? "목표까지" : "목표"
-                value: view.plan.target <= 0 ? "정하지 않음"
-                       : (view.plan.gap >= 0 ? "달성 (+" + backend.won(view.plan.gap) + ")"
-                                             : backend.won(-view.plan.gap) + " 부족")
-                sub: view.plan.target <= 0 ? "계획 화면에서 목표 금액을 정할 수 있습니다"
+                label: view.plan.target > 0 ? qsTr("목표까지") : qsTr("목표")
+                value: view.plan.target <= 0 ? qsTr("정하지 않음")
+                       : (view.plan.gap >= 0 ? qsTr("달성 (+%1)").arg(backend.won(view.plan.gap, backend.uiRev))
+                                             : qsTr("%1 부족").arg(backend.won(-view.plan.gap, backend.uiRev)))
+                sub: view.plan.target <= 0 ? qsTr("계획 화면에서 목표 금액을 정할 수 있습니다")
                      : (view.plan.goalMonth >= 0
-                        ? view.plan.goalMonth + "개월 뒤 (" + view.plan.goalDateText + ") 도달"
-                        : "지금 계획으로는 기간 안에 닿지 않습니다")
+                        ? qsTr("%1개월 뒤 (%2) 도달").arg(view.plan.goalMonth).arg(view.plan.goalDateText)
+                        : qsTr("지금 계획으로는 기간 안에 닿지 않습니다"))
                 valueColor: view.plan.target <= 0 ? Theme.textDim
                             : (view.plan.gap >= 0 ? Theme.green : Theme.yellow)
             }
             Tile {
-                label: view.now.label + " 가계부"
-                value: view.now.count === 0 ? "기록 없음"
-                       : (view.now.net >= 0 ? "+" : "") + backend.won(view.now.net)
-                sub: view.now.count === 0 ? "가계부 화면에서 적을 수 있습니다"
-                     : "수입 " + backend.won(view.now.income) + "  ·  지출 " + backend.won(view.now.cost)
+                label: qsTr("%1 가계부").arg(view.now.label)
+                value: view.now.count === 0 ? qsTr("기록 없음")
+                       : (view.now.net >= 0 ? "+" : "") + backend.won(view.now.net, backend.uiRev)
+                sub: view.now.count === 0 ? qsTr("가계부 화면에서 적을 수 있습니다")
+                     : qsTr("수입 %1  ·  지출 %2").arg(backend.won(view.now.income, backend.uiRev))
+                                                 .arg(backend.won(view.now.cost, backend.uiRev))
                 valueColor: view.now.count === 0 ? Theme.textDim
                             : (view.now.net >= 0 ? Theme.green : Theme.red)
             }
@@ -195,8 +197,8 @@ Flickable {
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.left: parent.left; anchors.leftMargin: 12
-                text: "돈이 비는 때가 있습니다 — " + view.plan.shortfallText
-                      + " (" + view.plan.shortfallMonth + "개월 뒤) 부터 쓸 수 있는 돈이 마이너스입니다."
+                text: qsTr("돈이 비는 때가 있습니다 — %1 (%2개월 뒤) 부터 쓸 수 있는 돈이 마이너스입니다.")
+                      .arg(view.plan.shortfallText).arg(view.plan.shortfallMonth)
                 color: Theme.red; font.pixelSize: 12
             }
         }
@@ -205,7 +207,7 @@ Flickable {
         Card {
             Layout.fillWidth: true
             Layout.preferredHeight: 300
-            title: "순 자본 추이  ·  " + view.horizon + "개월"
+            title: qsTr("순 자본 추이  ·  %1개월").arg(view.horizon)
 
             ColumnLayout {
                 anchors.fill: parent
@@ -238,7 +240,7 @@ Flickable {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 280
                 Layout.columnSpan: view.wide ? 1 : 1
-                title: "최근 12개월 수입·지출"
+                title: qsTr("최근 12개월 수입·지출")
 
                 ColumnLayout {
                     anchors.fill: parent
@@ -248,19 +250,19 @@ Flickable {
                         Layout.fillWidth: true
                         spacing: 10
                         Text {
-                            text: view.led.has ? "기록 " + view.led.months + "달  ·  월평균 수지" : "기록 없음"
+                            text: view.led.has ? qsTr("기록 %1달  ·  월평균 수지").arg(view.led.months) : qsTr("기록 없음")
                             color: Theme.textDim; font.pixelSize: 12
                         }
                         Text {
                             visible: view.led.has
-                            text: (view.led.avgNet >= 0 ? "+" : "") + backend.won(view.led.avgNet)
+                            text: (view.led.avgNet >= 0 ? "+" : "") + backend.won(view.led.avgNet, backend.uiRev)
                             color: view.led.avgNet >= 0 ? Theme.green : Theme.red
                             font.pixelSize: 13; font.bold: true
                         }
                         Item { Layout.fillWidth: true }
                         Text {
                             visible: view.led.has
-                            text: "가장 좋았던 달 " + view.led.bestLabel + "  ·  힘들었던 달 " + view.led.worstLabel
+                            text: qsTr("가장 좋았던 달 %1  ·  힘들었던 달 %2").arg(view.led.bestLabel).arg(view.led.worstLabel)
                             color: Theme.textDim; font.pixelSize: 11
                         }
                     }
@@ -276,14 +278,15 @@ Flickable {
                         Layout.fillWidth: true
                         spacing: 12
                         Rectangle { width: 10; height: 10; radius: 2; color: Theme.green }
-                        Text { text: "수입"; color: Theme.textDim; font.pixelSize: 11 }
+                        Text { text: qsTr("수입"); color: Theme.textDim; font.pixelSize: 11 }
                         Rectangle { width: 10; height: 10; radius: 2; color: Theme.red }
-                        Text { text: "지출"; color: Theme.textDim; font.pixelSize: 11 }
+                        Text { text: qsTr("지출"); color: Theme.textDim; font.pixelSize: 11 }
                         Item { Layout.fillWidth: true }
                         Text {
                             visible: view.led.has
-                            text: "12개월 합계  수입 " + backend.won(view.led.income)
-                                  + "  ·  지출 " + backend.won(view.led.cost)
+                            text: qsTr("12개월 합계  수입 %1  ·  지출 %2")
+                                  .arg(backend.won(view.led.income, backend.uiRev))
+                                  .arg(backend.won(view.led.cost, backend.uiRev))
                             color: Theme.textDim; font.pixelSize: 11
                         }
                     }
@@ -293,7 +296,7 @@ Flickable {
             Card {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 280
-                title: "최근 12개월 " + (pieCard.kind === "cost" ? "지출" : "수입") + " 구성"
+                title: pieCard.kind === "cost" ? qsTr("최근 12개월 지출 구성") : qsTr("최근 12개월 수입 구성")
 
                 ColumnLayout {
                     id: pieCard
@@ -308,7 +311,7 @@ Flickable {
                         Layout.fillWidth: true
                         spacing: 8
                         Repeater {
-                            model: [{ k: "cost", t: "지출" }, { k: "income", t: "수입" }]
+                            model: [{ k: "cost", t: qsTr("지출") }, { k: "income", t: qsTr("수입") }]
                             delegate: Rectangle {
                                 required property var modelData
                                 readonly property bool on: pieCard.kind === modelData.k
@@ -333,7 +336,7 @@ Flickable {
                         Layout.fillHeight: true
                         slices: pieCard.slices
                         total: pieCard.kind === "cost" ? view.led.cost : view.led.income
-                        centerTitle: "12개월"
+                        centerTitle: qsTr("%1개월").arg(12)
                     }
                 }
             }
@@ -363,7 +366,7 @@ Flickable {
             Layout.fillWidth: true
             Layout.preferredHeight: 300
             visible: view.led.has
-            title: "분류별 추이  ·  최근 12개월"
+            title: qsTr("분류별 추이  ·  최근 12개월")
 
             ColumnLayout {
                 anchors.fill: parent
@@ -374,7 +377,7 @@ Flickable {
                     spacing: 6
 
                     Repeater {
-                        model: [{ k: "cost", t: "지출" }, { k: "income", t: "수입" }]
+                        model: [{ k: "cost", t: qsTr("지출") }, { k: "income", t: qsTr("수입") }]
                         delegate: Rectangle {
                             required property var modelData
                             readonly property bool on: trendCard.kind === modelData.k
@@ -411,7 +414,8 @@ Flickable {
                                 Text {
                                     id: catLabel
                                     anchors.centerIn: parent
-                                    text: modelData.category
+                                    // 분류 이름은 데이터라 보일 때만 옮긴다 (고르는 값은 그대로)
+                                    text: backend.tr(modelData.category, backend.uiRev)
                                     color: parent.on ? Theme.text : Theme.textDim
                                     font.pixelSize: 11
                                 }
@@ -426,15 +430,15 @@ Flickable {
                     visible: trendCard.info.has
                     spacing: 10
                     Text {
-                        text: trendCard.category
+                        text: backend.tr(trendCard.category, backend.uiRev)
                         color: Theme.text; font.pixelSize: 14; font.bold: true
                     }
                     Text {
                         text: trendCard.info.before > 0
-                              ? (trendCard.info.up ? "늘고 있습니다  " : "줄고 있습니다  ")
-                                + (trendCard.info.changePct >= 0 ? "+" : "")
-                                + trendCard.info.changePct.toFixed(0) + "%"
-                              : "견줄 지난 석 달이 없습니다"
+                              ? (trendCard.info.up ? qsTr("늘고 있습니다  %1%") : qsTr("줄고 있습니다  %1%"))
+                                .arg((trendCard.info.changePct >= 0 ? "+" : "")
+                                     + trendCard.info.changePct.toFixed(0))
+                              : qsTr("견줄 지난 석 달이 없습니다")
                         color: trendCard.info.before <= 0 ? Theme.textDim
                              : (trendCard.kind === "income"
                                 ? (trendCard.info.up ? Theme.green : Theme.red)
@@ -443,14 +447,16 @@ Flickable {
                     }
                     Text {
                         visible: trendCard.info.before > 0
-                        text: "최근 석 달 " + backend.won(trendCard.info.recent)
-                              + " / 그 앞 석 달 " + backend.won(trendCard.info.before)
+                        text: qsTr("최근 석 달 %1 / 그 앞 석 달 %2")
+                              .arg(backend.won(trendCard.info.recent, backend.uiRev))
+                              .arg(backend.won(trendCard.info.before, backend.uiRev))
                         color: Theme.textDim; font.pixelSize: 11
                     }
                     Item { Layout.fillWidth: true }
                     Text {
-                        text: "달 평균 " + backend.won(trendCard.info.avg)
-                              + "  ·  12개월 합계 " + backend.won(trendCard.info.total)
+                        text: qsTr("달 평균 %1  ·  12개월 합계 %2")
+                              .arg(backend.won(trendCard.info.avg, backend.uiRev))
+                              .arg(backend.won(trendCard.info.total, backend.uiRev))
                         color: Theme.textDim; font.pixelSize: 11
                     }
                 }
@@ -465,7 +471,7 @@ Flickable {
                 Text {
                     visible: !trendCard.info.has
                     Layout.fillWidth: true
-                    text: "고른 분류로 적어 둔 내역이 최근 12개월에 없습니다."
+                    text: qsTr("고른 분류로 적어 둔 내역이 최근 12개월에 없습니다.")
                     color: Theme.textDim; font.pixelSize: 12
                 }
             }
@@ -481,7 +487,7 @@ Flickable {
             Card {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 250
-                title: "이번 달 계획 대비 실적"
+                title: qsTr("이번 달 계획 대비 실적")
 
                 ColumnLayout {
                     id: vsCol
@@ -492,31 +498,31 @@ Flickable {
                     Text {
                         visible: !vsCol.vs.has
                         Layout.fillWidth: true
-                        text: "이번 달에 걸친 계획이 없거나 가계부 기록이 없어 비교할 수 없습니다."
+                        text: qsTr("이번 달에 걸친 계획이 없거나 가계부 기록이 없어 비교할 수 없습니다.")
                         color: Theme.textDim; font.pixelSize: 12; wrapMode: Text.Wrap
                     }
 
                     Text {
                         visible: vsCol.vs.has
-                        text: vsCol.vs.scenario + " 시나리오의 이번 달 계획과 견줍니다"
+                        text: qsTr("%1 시나리오의 이번 달 계획과 견줍니다").arg(vsCol.vs.scenario)
                         color: Theme.textDim; font.pixelSize: 11
                     }
                     StatRow {
                         visible: vsCol.vs.has
-                        label: "계획 지출"; value: vsCol.vs.planOut; prefix: "-"; valueColor: Theme.textDim
+                        label: qsTr("계획 지출"); value: vsCol.vs.planOut; prefix: "-"; valueColor: Theme.textDim
                     }
                     StatRow {
                         visible: vsCol.vs.has
-                        label: "실제 지출"; value: vsCol.vs.actOut; prefix: "-"
+                        label: qsTr("실제 지출"); value: vsCol.vs.actOut; prefix: "-"
                         valueColor: vsCol.vs.outDiff <= 0 ? Theme.green : Theme.red
                     }
                     StatRow {
                         visible: vsCol.vs.has
-                        label: "계획 수입"; value: vsCol.vs.planIn; prefix: "+"; valueColor: Theme.textDim
+                        label: qsTr("계획 수입"); value: vsCol.vs.planIn; prefix: "+"; valueColor: Theme.textDim
                     }
                     StatRow {
                         visible: vsCol.vs.has
-                        label: "실제 수입"; value: vsCol.vs.actIn; prefix: "+"
+                        label: qsTr("실제 수입"); value: vsCol.vs.actIn; prefix: "+"
                         valueColor: vsCol.vs.inDiff >= 0 ? Theme.green : Theme.red
                     }
                     Rectangle {
@@ -528,8 +534,8 @@ Flickable {
                         visible: vsCol.vs.has
                         Layout.fillWidth: true
                         text: vsCol.vs.outDiff <= 0
-                              ? "계획보다 " + backend.won(-vsCol.vs.outDiff) + " 덜 썼습니다"
-                              : "계획보다 " + backend.won(vsCol.vs.outDiff) + " 더 썼습니다"
+                              ? qsTr("계획보다 %1 덜 썼습니다").arg(backend.won(-vsCol.vs.outDiff, backend.uiRev))
+                              : qsTr("계획보다 %1 더 썼습니다").arg(backend.won(vsCol.vs.outDiff, backend.uiRev))
                         color: vsCol.vs.outDiff <= 0 ? Theme.green : Theme.red
                         font.pixelSize: 13; font.bold: true
                     }
@@ -540,7 +546,7 @@ Flickable {
             Card {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 250
-                title: "이번 달 예산  ·  고정 지출·수입"
+                title: qsTr("이번 달 예산  ·  고정 지출·수입")
 
                 ColumnLayout {
                     anchors.fill: parent
@@ -549,7 +555,7 @@ Flickable {
                     Text {
                         visible: view.budgets.length === 0
                         Layout.fillWidth: true
-                        text: "정해 둔 예산이 없습니다. 가계부 화면의 '예산' 에서 분류마다 한 달 한도를 정할 수 있습니다."
+                        text: qsTr("정해 둔 예산이 없습니다. 가계부 화면의 '예산' 에서 분류마다 한 달 한도를 정할 수 있습니다.")
                         color: Theme.textDim; font.pixelSize: 12; wrapMode: Text.Wrap
                     }
 
@@ -564,11 +570,11 @@ Flickable {
                             RowLayout {
                                 Layout.fillWidth: true
                                 Text {
-                                    text: modelData.category; color: Theme.text; font.pixelSize: 12
+                                    text: backend.tr(modelData.category, backend.uiRev); color: Theme.text; font.pixelSize: 12
                                     Layout.fillWidth: true; elide: Text.ElideRight
                                 }
                                 Text {
-                                    text: backend.won(modelData.spent) + " / " + backend.won(modelData.limit)
+                                    text: backend.won(modelData.spent, backend.uiRev) + " / " + backend.won(modelData.limit, backend.uiRev)
                                     color: modelData.over ? Theme.red
                                            : (modelData.ratio >= 0.85 ? Theme.yellow : Theme.textDim)
                                     font.pixelSize: 11
@@ -597,14 +603,14 @@ Flickable {
                         spacing: 8
                         Text {
                             text: view.fixed.count > 0
-                                  ? "고정 " + view.fixed.count + "건 · 달마다"
-                                  : "고정 항목 없음"
+                                  ? qsTr("고정 %1건 · 달마다").arg(view.fixed.count)
+                                  : qsTr("고정 항목 없음")
                             color: Theme.textDim; font.pixelSize: 12
                         }
                         Item { Layout.fillWidth: true }
                         Text {
                             visible: view.fixed.count > 0
-                            text: (view.fixed.net >= 0 ? "+" : "") + backend.won(view.fixed.net)
+                            text: (view.fixed.net >= 0 ? "+" : "") + backend.won(view.fixed.net, backend.uiRev)
                             color: view.fixed.net >= 0 ? Theme.green : Theme.red
                             font.pixelSize: 14; font.bold: true
                         }
@@ -618,7 +624,7 @@ Flickable {
             Layout.fillWidth: true
             Layout.preferredHeight: scenCol.implicitHeight + Theme.pad * 2 + 30
             visible: view.scenarioCount > 1
-            title: "시나리오 비교  ·  " + view.plan.months + "개월 후"
+            title: qsTr("시나리오 비교  ·  %1개월 후").arg(view.plan.months)
 
             ColumnLayout {
                 id: scenCol
@@ -651,14 +657,14 @@ Flickable {
                                 Layout.fillWidth: true; elide: Text.ElideRight
                             }
                             Text {
-                                text: (modelData.diff === 0 ? "기준" :
-                                       (modelData.diff > 0 ? "+" : "-") + backend.won(Math.abs(modelData.diff)))
+                                text: (modelData.diff === 0 ? qsTr("기준") :
+                                       (modelData.diff > 0 ? "+" : "-") + backend.won(Math.abs(modelData.diff), backend.uiRev))
                                 color: modelData.diff === 0 ? Theme.textDim
                                        : (modelData.diff > 0 ? Theme.green : Theme.red)
                                 font.pixelSize: 11
                             }
                             Text {
-                                text: backend.won(modelData.net)
+                                text: backend.won(modelData.net, backend.uiRev)
                                 color: modelData.net >= 0 ? Theme.text : Theme.red
                                 font.pixelSize: 13; font.bold: true
                             }
@@ -670,8 +676,8 @@ Flickable {
 
         Text {
             Layout.fillWidth: true
-            text: "계획 쪽 숫자는 지금 고른 시나리오(" + view.plan.scenario + ") 기준이고, "
-                  + "가계부 쪽은 이번 달까지 최근 12개월입니다."
+            text: qsTr("계획 쪽 숫자는 지금 고른 시나리오(%1) 기준이고, 가계부 쪽은 이번 달까지 최근 12개월입니다.")
+                  .arg(view.plan.scenario)
             color: Theme.textDim; font.pixelSize: 11; wrapMode: Text.Wrap
         }
     }

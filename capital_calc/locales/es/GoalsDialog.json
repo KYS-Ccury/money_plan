@@ -1,0 +1,12 @@
+{
+  "중간 목표": "Hitos",
+  "최종 목표(%1) 로 가는 길에 거쳐 갈 지점을 적어 둡니다. '1차 전세금' · '2차 매수' 처럼요. 그래프에 선이 그어지고, 목표 카드에 언제 닿는지 나옵니다.": "Anota los puntos intermedios hacia tu meta final (%1), p. ej. 'Fianza jeonse' · 'Compra de vivienda'. Cada uno tiene su línea en el gráfico y la tarjeta de meta muestra cuándo lo alcanzarás.",
+  "아직 중간 목표가 없습니다.": "Aún no hay hitos.",
+  "이름 (1차 전세금 …)": "Nombre (fianza jeonse …)",
+  "이 중간 목표를 지웁니다": "Eliminar este hito",
+  "새 중간 목표 이름": "Nombre del nuevo hito",
+  "금액": "Importe",
+  "추가": "Añadir",
+  "최종 목표 금액은 위쪽 '목표 자본금' 에서 정합니다.": "El importe de la meta final se define arriba en 'Capital meta'.",
+  "닫기": "Cerrar"
+}

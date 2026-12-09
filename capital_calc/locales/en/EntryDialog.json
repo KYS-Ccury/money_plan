@@ -1,0 +1,18 @@
+{
+  "내역 추가": "Add entry",
+  "내역 수정": "Edit entry",
+  "분류를 직접 만듭니다": "Create your own category",
+  "직접 만든 이 분류를 지웁니다": "Delete this custom category",
+  "새 분류 이름 (12자까지)": "New category name (max 12)",
+  "수입으로 기록됩니다": "Recorded as income",
+  "지출로 기록됩니다": "Recorded as spending",
+  "쓴 곳 / 받은 곳 (선택)": "Payee / payer (optional)",
+  "결제수단 (선택). 목록에 없는 이름도 직접 적을 수 있습니다 — 비우면 '지정 안 함'": "Payment method (optional). You can type one not in the list — leave empty for 'none'",
+  "메모 (선택)": "Note (optional)",
+  "반복": "Repeat",
+  "한 번": "Once",
+  "%1달": "%1 mo",
+  "같은 날짜로 %1개월치가 한 번에 들어갑니다 (말일은 그 달 마지막 날로).": "Adds %1 months at once on the same day (month-end dates use each month's last day).",
+  "저장하고 계속": "Save & next",
+  "저장한 뒤 팝업을 열어 둡니다 (날짜·분류 유지)": "Save and keep this open (date and category kept)"
+}

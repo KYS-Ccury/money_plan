@@ -1,0 +1,13 @@
+{
+  "장 이름 바꾸기": "Renombrar hoja",
+  "취소": "Cancelar",
+  "바꾸기": "Renombrar",
+  "장 삭제": "Eliminar hoja",
+  "클릭: 이 장만 보기  ·  더블클릭: 이름 바꾸기  ·  ✕: 장 삭제(항목은 첫 장으로)": "Clic: ver solo esta hoja  ·  Doble clic: renombrar  ·  ✕: eliminar hoja (los elementos pasan a la primera)",
+  "클릭: 이 장만 보기  ·  더블클릭: 이름 바꾸기  (첫 장은 지울 수 없습니다)": "Clic: ver solo esta hoja  ·  Doble clic: renombrar  (la primera hoja no se puede eliminar)",
+  "모든 장의 항목을 함께 봅니다": "Muestra los elementos de todas las hojas",
+  "전체": "Todo",
+  "'%1' 장을 지울까요?\n그 장의 항목 %2개는 '기본' 장으로 옮겨집니다 (지워지지 않습니다).": "¿Eliminar la hoja '%1'?\nSus %2 elementos pasarán a la primera hoja (no se eliminan).",
+  "＋ 장": "＋ Hoja",
+  "새 장을 만듭니다. 항목을 나눠 담아 두는 묶음일 뿐이라 숫자는 바뀌지 않습니다": "Crea una hoja nueva. Las hojas solo agrupan elementos; las cifras no cambian"
+}

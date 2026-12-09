@@ -10,7 +10,7 @@ ApplicationWindow {
     visible: true
     width: 1280; height: 840
     minimumWidth: 1100; minimumHeight: 640
-    title: "자본금 계산기"
+    title: qsTr("자본금 계산기")
     color: Theme.bg
 
     // 화면 전환: "plan"(계획) | "ledger"(가계부) | "overview"(한눈에)
@@ -69,7 +69,7 @@ ApplicationWindow {
         if (!win.itemWindow) {
             win.itemWindow = itemWindowComp.createObject(win)
             if (!win.itemWindow) {             // 못 만들면 그냥 본 창에 둔다
-                toast.show("항목 창을 띄우지 못했습니다.", "error")
+                toast.show(qsTr("항목 창을 띄우지 못했습니다."), "error")
                 return
             }
             win.itemWindow.putBack.connect(win.popItemsIn)
@@ -158,7 +158,7 @@ ApplicationWindow {
         if (!win.ledgerWindow) {
             win.ledgerWindow = ledgerWindowComp.createObject(win)
             if (!win.ledgerWindow) {           // 못 만들면 그냥 본 창에 둔다
-                toast.show("가계부 창을 띄우지 못했습니다.", "error")
+                toast.show(qsTr("가계부 창을 띄우지 못했습니다."), "error")
                 win.mode = "ledger"
                 return
             }
@@ -372,25 +372,25 @@ ApplicationWindow {
 
         ColumnLayout {
             spacing: 14
-            Text { text: "저장하지 않고 닫을까요?"; color: Theme.text; font.pixelSize: 17; font.bold: true }
+            Text { text: qsTr("저장하지 않고 닫을까요?"); color: Theme.text; font.pixelSize: 17; font.bold: true }
             Text {
-                text: "저장 안 된 변경이 있습니다.\n" + backend.dataPath
+                text: qsTr("저장 안 된 변경이 있습니다.\n%1").arg(backend.dataPath)
                 color: Theme.textDim; font.pixelSize: 13
                 wrapMode: Text.Wrap; Layout.maximumWidth: 420
             }
             RowLayout {
                 Layout.alignment: Qt.AlignRight
                 spacing: 8
-                Button { text: "취소"; flat: true; onClicked: exitDialog.close() }
+                Button { text: qsTr("취소"); flat: true; onClicked: exitDialog.close() }
                 Button {
                     objectName: "closeAnyway"
-                    text: "저장 않고 닫기"; flat: true
+                    text: qsTr("저장 않고 닫기"); flat: true
                     Material.foreground: Theme.red
                     onClicked: exitDialog.closeAnyway()
                 }
                 Button {
                     objectName: "saveAndClose"
-                    text: "저장하고 닫기"; highlighted: true
+                    text: qsTr("저장하고 닫기"); highlighted: true
                     onClicked: exitDialog.saveAndClose()
                 }
             }
@@ -402,18 +402,18 @@ ApplicationWindow {
     // 저장/불러오기 결과를 토스트로 알림
     Connections {
         target: backend
-        function onSaved(path) { toast.show("저장되었습니다  ·  " + path, "ok") }
-        function onLoaded(path) { toast.show("불러왔습니다  ·  " + path, "info") }
-        function onExported(path) { toast.show("엑셀로 내보냈습니다  ·  " + path, "ok") }
+        function onSaved(path) { toast.show(qsTr("저장되었습니다  ·  %1").arg(path), "ok") }
+        function onLoaded(path) { toast.show(qsTr("불러왔습니다  ·  %1").arg(path), "info") }
+        function onExported(path) { toast.show(qsTr("엑셀로 내보냈습니다  ·  %1").arg(path), "ok") }
         function onFailed(msg) { toast.show(msg, "error") }
         function onLedgerRecorded(msg) { toast.show(msg, "ok") }
     }
 
     FileDialog {
         id: saveDialog
-        title: "다른 이름으로 저장"
+        title: qsTr("다른 이름으로 저장")
         fileMode: FileDialog.SaveFile
-        nameFilters: ["JSON 파일 (*.json)"]
+        nameFilters: [qsTr("JSON 파일 (*.json)")]
         defaultSuffix: "json"
         currentFolder: backend.dataDirUrl
         onAccepted: backend.saveTo(selectedFile.toString())
@@ -422,9 +422,9 @@ ApplicationWindow {
     // 그래프는 QML 이 그린 것을 그대로 떠서 쓴다 (다시 그리면 화면과 달라진다).
     FileDialog {
         id: pngDialog
-        title: "그래프를 그림으로 저장"
+        title: qsTr("그래프를 그림으로 저장")
         fileMode: FileDialog.SaveFile
-        nameFilters: ["PNG 그림 (*.png)"]
+        nameFilters: [qsTr("PNG 그림 (*.png)")]
         defaultSuffix: "png"
         currentFolder: backend.dataDirUrl
         selectedFile: backend.pngDefaultUrl
@@ -434,9 +434,9 @@ ApplicationWindow {
     }
     FileDialog {
         id: pdfDialog
-        title: "요약·그래프를 PDF 로 저장"
+        title: qsTr("요약·그래프를 PDF 로 저장")
         fileMode: FileDialog.SaveFile
-        nameFilters: ["PDF 문서 (*.pdf)"]
+        nameFilters: [qsTr("PDF 문서 (*.pdf)")]
         defaultSuffix: "pdf"
         currentFolder: backend.dataDirUrl
         selectedFile: backend.pdfDefaultUrl
@@ -499,9 +499,9 @@ ApplicationWindow {
 
     FileDialog {
         id: excelDialog
-        title: "엑셀로 내보내기"
+        title: qsTr("엑셀로 내보내기")
         fileMode: FileDialog.SaveFile
-        nameFilters: ["Excel 파일 (*.xlsx)"]
+        nameFilters: [qsTr("Excel 파일 (*.xlsx)")]
         defaultSuffix: "xlsx"
         currentFolder: backend.dataDirUrl
         selectedFile: backend.excelDefaultUrl
@@ -509,17 +509,17 @@ ApplicationWindow {
     }
     FileDialog {
         id: openDialog
-        title: "불러오기"
+        title: qsTr("불러오기")
         fileMode: FileDialog.OpenFile
-        nameFilters: ["JSON 파일 (*.json)"]
+        nameFilters: [qsTr("JSON 파일 (*.json)")]
         currentFolder: backend.dataDirUrl
         onAccepted: backend.loadFrom(selectedFile.toString())
     }
     ConfirmDialog {
         id: removeScenarioDialog
-        title: "시나리오 삭제"
-        okText: "삭제"
-        message: "\"" + (backend.scenarioNames[backend.activeScenario] || "") + "\" 시나리오와 그 안의 항목을 모두 삭제할까요?"
+        title: qsTr("시나리오 삭제")
+        okText: qsTr("삭제")
+        message: qsTr("\"%1\" 시나리오와 그 안의 항목을 모두 삭제할까요?").arg(backend.scenarioNames[backend.activeScenario] || "")
         onAccepted: backend.removeScenario(backend.activeScenario)
     }
     Popup {
@@ -541,22 +541,22 @@ ApplicationWindow {
         ColumnLayout {
             anchors.fill: parent
             spacing: 12
-            Text { text: "시나리오 이름 변경"; color: Theme.text; font.pixelSize: 17; font.bold: true }
-            TextField { id: nameField; Layout.fillWidth: true; placeholderText: "예: 월세 유지 / 전세 이사"; onAccepted: renameDialog.commit() }
+            Text { text: qsTr("시나리오 이름 변경"); color: Theme.text; font.pixelSize: 17; font.bold: true }
+            TextField { id: nameField; Layout.fillWidth: true; placeholderText: qsTr("예: 월세 유지 / 전세 이사"); onAccepted: renameDialog.commit() }
             RowLayout {
                 Layout.alignment: Qt.AlignRight
                 spacing: 8
-                Button { text: "취소"; flat: true; onClicked: renameDialog.close() }
-                Button { text: "저장"; highlighted: true; enabled: nameField.text.trim().length > 0; onClicked: renameDialog.commit() }
+                Button { text: qsTr("취소"); flat: true; onClicked: renameDialog.close() }
+                Button { text: qsTr("저장"); highlighted: true; enabled: nameField.text.trim().length > 0; onClicked: renameDialog.commit() }
             }
         }
     }
     PlanImportDialog { id: planImportDialog }
     ConfirmDialog {
         id: clearDialog
-        title: "전체 삭제"
-        okText: "전체 삭제"
-        message: "모든 항목을 삭제할까요? (목표·기간은 유지됩니다)"
+        title: qsTr("전체 삭제")
+        okText: qsTr("전체 삭제")
+        message: qsTr("모든 항목을 삭제할까요? (목표·기간은 유지됩니다)")
         onAccepted: backend.clearItems()
     }
 
@@ -632,7 +632,7 @@ ApplicationWindow {
                     // (`saveState`)도 여기 있었는데, 위 한 줄의 저장 단추가 같은 글자를
                     // 보여 주게 되어 걷어 냈다 — 같은 것이 두 군데 서지 않게.
                     Button {
-                        text: "＋ 항목 추가"; highlighted: true
+                        text: qsTr("＋ 항목 추가"); highlighted: true
                         visible: win.mode === "plan"
                         onClicked: win.itemPane().openAdd()
                     }
@@ -649,7 +649,7 @@ ApplicationWindow {
                     columnSpacing: 24
                     rowSpacing: 10
                     DateField {
-                        label: "기준일 (0개월)"
+                        label: qsTr("기준일 (0개월)")
                         objectName: "basisField"
                         Layout.fillWidth: false
                         Layout.preferredWidth: 150
@@ -658,7 +658,7 @@ ApplicationWindow {
                         onEdited: (v) => backend.basisDate = v
                     }
                     DateField {
-                        label: "종료일"
+                        label: qsTr("종료일")
                         objectName: "endField"
                         Layout.fillWidth: false
                         Layout.preferredWidth: 150
@@ -678,11 +678,11 @@ ApplicationWindow {
                         Layout.alignment: Qt.AlignBottom
                     }
                     SliderInput {
-                        label: "목표 자본금"
+                        label: qsTr("목표 자본금")
                         value: backend.target
                         from: 0; to: 1000000000; stepSize: 1000000
                         money: true
-                        suffix: "원"
+                        suffix: backend.currencyUnit
                         fieldWidth: 150
                         Layout.preferredWidth: 2
                         onEdited: (v) => backend.target = v
@@ -699,7 +699,7 @@ ApplicationWindow {
             visible: sf.has && win.mode === "plan"
             Layout.fillWidth: true
             Layout.preferredHeight: visible ? warnCol.implicitHeight + Theme.pad * 2 + 30 : 0
-            title: "⚠  현금 부족 경고"
+            title: qsTr("⚠  현금 부족 경고")
             border.color: Theme.red
 
             ColumnLayout {
@@ -710,16 +710,16 @@ ApplicationWindow {
                 Text {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    text: warnCard.sf.dateText + " (" + warnCard.sf.month + "개월 뒤) 부터 쓸 수 있는 돈이 마이너스입니다"
+                    text: qsTr("%1 (%2개월 뒤) 부터 쓸 수 있는 돈이 마이너스입니다").arg(warnCard.sf.dateText).arg(warnCard.sf.month)
                     color: Theme.red; font.pixelSize: 14; font.bold: true
                 }
                 StatRow {
-                    label: "그 시점 쓸 수 있는 돈"
+                    label: qsTr("그 시점 쓸 수 있는 돈")
                     value: warnCard.sf.net
                     valueColor: Theme.red
                 }
                 StatRow {
-                    label: "최저 " + warnCard.sf.minDateText + " (" + warnCard.sf.minMonth + "개월 뒤)"
+                    label: qsTr("최저 %1 (%2개월 뒤)").arg(warnCard.sf.minDateText).arg(warnCard.sf.minMonth)
                     value: warnCard.sf.minNet
                     valueColor: Theme.red
                     emphasis: true
@@ -727,10 +727,10 @@ ApplicationWindow {
                 Text {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    text: warnCard.sf.horizon + "개월 중 " + warnCard.sf.months + "개월이 부족합니다.  "
+                    text: qsTr("%1개월 중 %2개월이 부족합니다.  ").arg(warnCard.sf.horizon).arg(warnCard.sf.months)
                           + (backend.tiedCapital > 0
-                             ? "보증금에 묶인 돈은 여기서 빼고 셉니다. 입주 시점을 미루거나 보증금을 줄여 보세요."
-                             : "대출 상환 시점을 미루거나 월 지출을 줄여 보세요.")
+                             ? qsTr("보증금에 묶인 돈은 여기서 빼고 셉니다. 입주 시점을 미루거나 보증금을 줄여 보세요.")
+                             : qsTr("대출 상환 시점을 미루거나 월 지출을 줄여 보세요."))
                     color: Theme.textDim; font.pixelSize: 11
                 }
             }
@@ -761,8 +761,8 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.preferredWidth: 7
-                extraNames: ["목표", "비중", "기간별 추이"]
-                            .concat(backend.scenarioCount > 1 ? ["시나리오 비교"] : [])
+                extraNames: [qsTr("목표"), qsTr("비중"), qsTr("기간별 추이")]
+                            .concat(backend.scenarioCount > 1 ? [qsTr("시나리오 비교")] : [])
 
                 Card {
                     objectName: "goalSlide"
@@ -773,7 +773,7 @@ ApplicationWindow {
                     color: "transparent"
                     border.width: 0
                     Layout.fillHeight: true
-                    title: "목표"
+                    title: qsTr("목표")
                     ColumnLayout {
                         id: goalCol
                         anchors.fill: parent
@@ -781,15 +781,15 @@ ApplicationWindow {
 
                         RowLayout {
                             Layout.fillWidth: true
-                            StatRow { label: "목표 자본금"; value: backend.target; Layout.fillWidth: true }
+                            StatRow { label: qsTr("목표 자본금"); value: backend.target; Layout.fillWidth: true }
                             Button {
                                 objectName: "goalsButton"
-                                text: backend.goalCount > 0 ? "중간 목표 " + backend.goalCount : "중간 목표"
+                                text: backend.goalCount > 0 ? qsTr("중간 목표 %1").arg(backend.goalCount) : qsTr("중간 목표")
                                 flat: true; leftPadding: 8; rightPadding: 8
                                 Material.foreground: backend.goalCount > 0 ? Theme.accent : Theme.textDim
                                 onClicked: goalsDialog.open()
                                 ToolTip.visible: hovered; ToolTip.delay: 500
-                                ToolTip.text: "'1차 전세금' 처럼 거쳐 갈 지점을 적어 둡니다"
+                                ToolTip.text: qsTr("'1차 전세금' 처럼 거쳐 갈 지점을 적어 둡니다")
                             }
                         }
 
@@ -848,7 +848,7 @@ ApplicationWindow {
                             }
                             Text {
                                 anchors.centerIn: parent
-                                text: backend.target <= 0 ? "목표 자본금을 입력하세요"
+                                text: backend.target <= 0 ? qsTr("목표 자본금을 입력하세요")
                                     : backend.pendingInflow.has
                                       ? (backend.progress * 100).toFixed(1) + "%  →  "
                                         + (backend.pendingInflow.progressWith * 100).toFixed(1) + "%"
@@ -880,19 +880,18 @@ ApplicationWindow {
                                             color: Theme.pendingColor(modelData.kind); opacity: 0.6
                                         }
                                         Text {
-                                            text: modelData.label
+                                            text: backend.tr(modelData.label, backend.uiRev)
                                             color: Theme.textDim; font.pixelSize: 12
                                         }
                                         Item { Layout.fillWidth: true }
                                         Text {
-                                            text: "+" + backend.won(modelData.total)
+                                            text: "+" + backend.won(modelData.total, backend.uiRev)
                                             color: Theme.pendingColor(modelData.kind)
                                             font.pixelSize: 13; font.bold: true
                                         }
                                     }
                                     Text {
-                                        text: modelData.name + "  ·  " + modelData.dateText
-                                              + " (" + modelData.month + "개월 뒤)"
+                                        text: qsTr("%1  ·  %2 (%3개월 뒤)").arg(modelData.name).arg(modelData.dateText).arg(modelData.month)
                                         color: Theme.textDim; font.pixelSize: 11
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true; Layout.preferredWidth: 1
@@ -903,8 +902,8 @@ ApplicationWindow {
 
                             Text {
                                 text: parent.pi.shortfall <= 0
-                                      ? "다 들어오면 목표를 넘어섭니다"
-                                      : "다 들어와도 " + backend.won(parent.pi.shortfall) + " 모자랍니다"
+                                      ? qsTr("다 들어오면 목표를 넘어섭니다")
+                                      : qsTr("다 들어와도 %1 모자랍니다").arg(backend.won(parent.pi.shortfall, backend.uiRev))
                                 color: parent.pi.shortfall <= 0 ? Theme.green : Theme.text
                                 font.pixelSize: 12
                                 wrapMode: Text.Wrap
@@ -915,7 +914,7 @@ ApplicationWindow {
 
                         StatRow {
                             visible: backend.target > 0
-                            label: backend.gap >= 0 ? "목표 초과" : "목표 부족"
+                            label: backend.gap >= 0 ? qsTr("목표 초과") : qsTr("목표 부족")
                             value: Math.abs(backend.gap)
                             prefix: backend.gap >= 0 ? "+" : "-"
                             valueColor: backend.gap >= 0 ? Theme.green : Theme.red
@@ -951,15 +950,14 @@ ApplicationWindow {
                                             Layout.preferredWidth: 96; elide: Text.ElideRight
                                         }
                                         Text {
-                                            text: backend.won(ladderRow.modelData.amount)
+                                            text: backend.won(ladderRow.modelData.amount, backend.uiRev)
                                             color: Theme.textDim; font.pixelSize: 11
                                             Layout.fillWidth: true; horizontalAlignment: Text.AlignRight
                                         }
                                         Text {
-                                            text: ladderRow.modelData.month < 0 ? "못 닿음"
-                                                : ladderRow.modelData.reached ? "이미 달성"
-                                                : ladderRow.modelData.dateText
-                                                  + " (" + ladderRow.modelData.month + "개월)"
+                                            text: ladderRow.modelData.month < 0 ? qsTr("못 닿음")
+                                                : ladderRow.modelData.reached ? qsTr("이미 달성")
+                                                : qsTr("%1 (%2개월)").arg(ladderRow.modelData.dateText).arg(ladderRow.modelData.month)
                                             color: ladderRow.modelData.month < 0 ? Theme.red
                                                  : (ladderRow.modelData.inPeriod ? Theme.green : Theme.yellow)
                                             font.pixelSize: 11
@@ -982,7 +980,7 @@ ApplicationWindow {
                             }
                             Text {
                                 Layout.fillWidth: true
-                                text: "노랑은 기간(" + backend.months + "개월) 뒤에 닿는 목표입니다."
+                                text: qsTr("노랑은 기간(%1개월) 뒤에 닿는 목표입니다.").arg(backend.months)
                                 color: Theme.textDim; font.pixelSize: 10
                                 visible: backend.goalRows.some(function (g) { return !g.inPeriod && g.month >= 0 })
                             }
@@ -1006,7 +1004,7 @@ ApplicationWindow {
                                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
                                 spacing: 3
                                 Text {
-                                    text: "달성 예측"
+                                    text: qsTr("달성 예측")
                                     color: Theme.textDim; font.pixelSize: 11
                                 }
                                 Text {
@@ -1014,9 +1012,9 @@ ApplicationWindow {
                                     wrapMode: Text.Wrap
                                     font.pixelSize: 16; font.bold: true
                                     color: parent.parent.border.color
-                                    text: backend.goalMonth < 0 ? "현재 입력으로는 50년 안에 도달하지 못합니다"
-                                        : backend.goalMonth === 0 ? "이미 목표를 달성했습니다"
-                                        : backend.goalDateText + " 달성 예상"
+                                    text: backend.goalMonth < 0 ? qsTr("현재 입력으로는 50년 안에 도달하지 못합니다")
+                                        : backend.goalMonth === 0 ? qsTr("이미 목표를 달성했습니다")
+                                        : qsTr("%1 달성 예상").arg(backend.goalDateText)
                                 }
                                 Text {
                                     Layout.fillWidth: true
@@ -1024,11 +1022,13 @@ ApplicationWindow {
                                     font.pixelSize: 12
                                     color: Theme.textDim
                                     text: backend.goalMonth < 0
-                                          ? "최대 " + backend.won(backend.peakNet) + "까지 모입니다. 월 순수입을 " + backend.won(Math.max(0, -backend.gap) / Math.max(1, backend.months)) + " 이상 늘리면 기간 안에 도달합니다."
-                                        : backend.goalMonth === 0 ? "기준일 " + backend.basisDate + " 시점에 이미 목표 이상입니다."
-                                        : "기준일 " + backend.basisDate + " 로부터 " + backend.goalMonth + "개월 뒤"
-                                          + (backend.goalMonth <= backend.months ? "  ·  설정 기간(" + backend.months + "개월) 안에 달성"
-                                                                               : "  ·  설정 기간보다 " + (backend.goalMonth - backend.months) + "개월 더 필요")
+                                          ? qsTr("최대 %1까지 모입니다. 월 순수입을 %2 이상 늘리면 기간 안에 도달합니다.")
+                                                .arg(backend.won(backend.peakNet, backend.uiRev))
+                                                .arg(backend.won(Math.max(0, -backend.gap) / Math.max(1, backend.months), backend.uiRev))
+                                        : backend.goalMonth === 0 ? qsTr("기준일 %1 시점에 이미 목표 이상입니다.").arg(backend.basisDate)
+                                        : qsTr("기준일 %1 로부터 %2개월 뒤").arg(backend.basisDate).arg(backend.goalMonth)
+                                          + (backend.goalMonth <= backend.months ? qsTr("  ·  설정 기간(%1개월) 안에 달성").arg(backend.months)
+                                                                               : qsTr("  ·  설정 기간보다 %1개월 더 필요").arg(backend.goalMonth - backend.months))
                                 }
                             }
                         }
@@ -1056,7 +1056,16 @@ ApplicationWindow {
                     color: "transparent"
                     border.width: 0
                     Layout.fillHeight: true
-                    title: "비중"
+                    title: qsTr("비중")
+
+                    // 고르는 칩·가운데 글씨에 보일 이름. `group` 값 자체는 백엔드로
+                    // 넘기는 열쇠라 그대로 두고, 보일 때만 옮긴다.
+                    function groupLabel(g) {
+                        if (g === "목표 구성") return qsTr("목표 구성")
+                        if (g === "보유 자금") return qsTr("보유 자금")
+                        if (g === "월 지출") return qsTr("월 지출")
+                        return backend.tr(g, backend.uiRev)
+                    }
 
                     // 목표를 무엇으로 채우는지 — 목표 바와 같은 색을 쓴다
                     function goalSlices() {
@@ -1064,15 +1073,15 @@ ApplicationWindow {
                         var out = []
                         var net = Math.max(0, backend.net)
                         if (net > 0)
-                            out.push({ label: "순 자본", value: net, color: Theme.green })
+                            out.push({ label: qsTr("순 자본"), value: net, color: Theme.green })
                         // 범례 칸이 좁아 짧은 이름을 쓴다
-                        var shortName = { deposit: "보증금 반환", saving: "적금 만기", loan: "받을 대출" }
+                        var shortName = { deposit: qsTr("보증금 반환"), saving: qsTr("적금 만기"), loan: qsTr("받을 대출") }
                         for (var i = 0; i < pi.groups.length; i++)
-                            out.push({ label: shortName[pi.groups[i].kind] || pi.groups[i].label,
+                            out.push({ label: shortName[pi.groups[i].kind] || backend.tr(pi.groups[i].label, backend.uiRev),
                                        value: pi.groups[i].total,
                                        color: Theme.pendingColor(pi.groups[i].kind) })
                         if (pi.shortfall > 0)
-                            out.push({ label: "아직 모자람", value: pi.shortfall, color: Theme.cardBorder })
+                            out.push({ label: qsTr("아직 모자람"), value: pi.shortfall, color: Theme.cardBorder })
                         var total = 0
                         for (var j = 0; j < out.length; j++) total += out[j].value
                         for (var k = 0; k < out.length; k++)
@@ -1093,13 +1102,13 @@ ApplicationWindow {
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 6
-                            Text { text: "구성"; color: Theme.textDim; font.pixelSize: 12 }
+                            Text { text: qsTr("구성"); color: Theme.textDim; font.pixelSize: 12 }
                             Text {
                                 visible: pieCard.atMonth > 0
                                 // backend.net 을 끼워 둔다 — 기준일이 바뀌면 이 글씨도 따라가야 한다
                                 text: pieCard.followsMonth
-                                      ? (backend.net, backend.monthText(pieCard.atMonth)) + " 기준"
-                                      : "기간 전체"
+                                      ? qsTr("%1 기준").arg((backend.net, backend.monthText(pieCard.atMonth)))
+                                      : qsTr("기간 전체")
                                 color: pieCard.followsMonth ? Theme.accent : Theme.textDim
                                 font.pixelSize: 11
                                 elide: Text.ElideRight
@@ -1115,7 +1124,7 @@ ApplicationWindow {
                                     color: on ? Theme.accent : "transparent"
                                     border.color: on ? Theme.accent : Theme.cardBorder
                                     Behavior on color { ColorAnimation { duration: Theme.fast } }
-                                    Text { id: pieChipText; anchors.centerIn: parent; text: modelData; color: on ? "white" : Theme.textDim; font.pixelSize: 11 }
+                                    Text { id: pieChipText; anchors.centerIn: parent; text: pieCard.groupLabel(modelData); color: on ? "white" : Theme.textDim; font.pixelSize: 11 }
                                     TapHandler { onTapped: pieCard.group = modelData }
                                 }
                             }
@@ -1134,17 +1143,18 @@ ApplicationWindow {
                             // 모자랄 때는 조각 합이 목표와 같고, 넘칠 때는 목표보다 크다
                             centerTitle: pieCard.followsMonth
                                        ? (pieCard.atMonth > 0
-                                          ? pieCard.group + " (" + pieCard.atMonth + "개월 뒤)"
-                                          : pieCard.group)
-                                       : (backend.pendingInflow.shortfall > 0 ? "목표" : "다 모으면")
+                                          ? qsTr("%1 (%2개월 뒤)").arg(pieCard.groupLabel(pieCard.group)).arg(pieCard.atMonth)
+                                          : pieCard.groupLabel(pieCard.group))
+                                       : (backend.pendingInflow.shortfall > 0 ? qsTr("목표") : qsTr("다 모으면"))
                         }
 
                         // 그 시점에 셀 것이 하나도 없으면 도넛이 빈다 — 왜 비었는지 적는다
                         Text {
                             visible: pieCard.followsMonth && pieCard.atMonth > 0
                                      && backend.compositionTotal(pieCard.group, pieCard.atMonth) <= 0
-                            text: (backend.net, backend.monthText(pieCard.atMonth)) + " 에는 " + pieCard.group
-                                  + " 으로 잡히는 항목이 없습니다."
+                            text: qsTr("%1 에는 %2 으로 잡히는 항목이 없습니다.")
+                                  .arg((backend.net, backend.monthText(pieCard.atMonth)))
+                                  .arg(pieCard.groupLabel(pieCard.group))
                             color: Theme.textDim; font.pixelSize: 11
                             wrapMode: Text.Wrap
                             Layout.fillWidth: true; Layout.preferredWidth: 1
@@ -1153,7 +1163,7 @@ ApplicationWindow {
                         // 목표가 없으면 도넛이 비므로 그때만 안내한다
                         Text {
                             visible: pieCard.group === "목표 구성" && backend.target <= 0
-                            text: "목표 자본금을 넣으면 무엇으로 채우는지 보여 줍니다."
+                            text: qsTr("목표 자본금을 넣으면 무엇으로 채우는지 보여 줍니다.")
                             color: Theme.textDim; font.pixelSize: 11
                             wrapMode: Text.Wrap
                             Layout.fillWidth: true; Layout.preferredWidth: 1
@@ -1172,7 +1182,7 @@ ApplicationWindow {
                     color: "transparent"
                     border.width: 0
                     Layout.fillHeight: true
-                    title: backend.scenarioCount > 1 ? "월별 순 자본 추이  ·  시나리오 비교" : "월별 순 자본 추이"
+                    title: backend.scenarioCount > 1 ? qsTr("월별 순 자본 추이  ·  시나리오 비교") : qsTr("월별 순 자본 추이")
 
                     ColumnLayout {
                         anchors.fill: parent
@@ -1182,7 +1192,7 @@ ApplicationWindow {
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 6
-                            Text { text: "보기 기간"; color: Theme.textDim; font.pixelSize: 12 }
+                            Text { text: qsTr("보기 기간"); color: Theme.textDim; font.pixelSize: 12 }
                             Item { Layout.fillWidth: true }
                             Repeater {
                                 model: [6, 12, 24, 36]
@@ -1193,7 +1203,7 @@ ApplicationWindow {
                                     color: on ? Theme.accent : "transparent"
                                     border.color: on ? Theme.accent : Theme.cardBorder
                                     Behavior on color { ColorAnimation { duration: Theme.fast } }
-                                    Text { id: chipText; anchors.centerIn: parent; text: modelData + "개월"; color: on ? "white" : Theme.textDim; font.pixelSize: 11 }
+                                    Text { id: chipText; anchors.centerIn: parent; text: qsTr("%1개월").arg(modelData); color: on ? "white" : Theme.textDim; font.pixelSize: 11 }
                                     TapHandler { onTapped: chartCard.horizon = modelData }
                                 }
                             }
@@ -1237,7 +1247,7 @@ ApplicationWindow {
                                     Column {
                                         anchors.centerIn: parent
                                         spacing: 2
-                                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.month + "개월"; color: Theme.textDim; font.pixelSize: 11 }
+                                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: qsTr("%1개월").arg(modelData.month); color: Theme.textDim; font.pixelSize: 11 }
                                         AnimatedMoney {
                                             anchors.horizontalCenter: parent.horizontalCenter
                                             value: modelData.net
@@ -1247,7 +1257,7 @@ ApplicationWindow {
                                         Text {
                                             anchors.horizontalCenter: parent.horizontalCenter
                                             visible: backend.target > 0
-                                            text: (modelData.reached ? "달성 +" : "부족 -") + backend.won(Math.abs(modelData.gap))
+                                            text: (modelData.reached ? qsTr("달성 +%1") : qsTr("부족 -%1")).arg(backend.won(Math.abs(modelData.gap), backend.uiRev))
                                             color: modelData.reached ? Theme.green : Theme.red
                                             font.pixelSize: 10
                                         }
@@ -1268,7 +1278,7 @@ ApplicationWindow {
                     Layout.fillHeight: true
                     Layout.fillWidth: true
                     Layout.preferredHeight: visible ? compareCol.implicitHeight + 20 + 10 + Theme.pad * 2 : 0
-                    title: "시나리오 비교  (" + backend.months + "개월 후 기준)"
+                    title: qsTr("시나리오 비교  (%1개월 후 기준)").arg(backend.months)
 
                     ColumnLayout {
                         id: compareCol
@@ -1302,23 +1312,23 @@ ApplicationWindow {
                                         Layout.fillWidth: true
                                         spacing: 10
                                         Text {
-                                            text: modelData.active ? "현재 보는 시나리오"
-                                                                   : "현재 대비 " + (modelData.diff >= 0 ? "+" : "-") + backend.won(Math.abs(modelData.diff))
+                                            text: modelData.active ? qsTr("현재 보는 시나리오")
+                                                                   : qsTr("현재 대비 %1%2").arg(modelData.diff >= 0 ? "+" : "-").arg(backend.won(Math.abs(modelData.diff), backend.uiRev))
                                             color: modelData.active ? Theme.textDim : (modelData.diff >= 0 ? Theme.green : Theme.red)
                                             font.pixelSize: 11
                                         }
                                         Text {
-                                            text: "월 " + (modelData.monthlyNet >= 0 ? "+" : "-") + backend.won(Math.abs(modelData.monthlyNet))
+                                            text: qsTr("월 %1%2").arg(modelData.monthlyNet >= 0 ? "+" : "-").arg(backend.won(Math.abs(modelData.monthlyNet), backend.uiRev))
                                             color: Theme.textDim; font.pixelSize: 11
                                         }
                                         Item { Layout.fillWidth: true }
-                                        Text { text: "달성 " + modelData.goalText; color: Theme.textDim; font.pixelSize: 11; elide: Text.ElideLeft }
+                                        Text { text: qsTr("달성 %1").arg(modelData.goalText); color: Theme.textDim; font.pixelSize: 11; elide: Text.ElideLeft }
                                     }
                                 }
                             }
                         }
                         Text {
-                            text: "행을 누르면 그 시나리오로 전환됩니다. '현재 대비' 는 지금 보고 있는 시나리오와의 순 자본 차이입니다."
+                            text: qsTr("행을 누르면 그 시나리오로 전환됩니다. '현재 대비' 는 지금 보고 있는 시나리오와의 순 자본 차이입니다.")
                             color: Theme.textDim; font.pixelSize: 11
                             Layout.fillWidth: true; Layout.preferredWidth: 1
                             wrapMode: Text.Wrap
@@ -1387,7 +1397,7 @@ ApplicationWindow {
             }
             ToolTip.visible: splitHover.hovered && !splitDrag.active
             ToolTip.delay: 600
-            ToolTip.text: "끌어서 위아래 크기 조절 · 두 번 누르면 처음대로"
+            ToolTip.text: qsTr("끌어서 위아래 크기 조절 · 두 번 누르면 처음대로")
         }
 
         RowLayout {
@@ -1450,18 +1460,18 @@ ApplicationWindow {
                     spacing: 10
                     Text {
                         Layout.alignment: Qt.AlignHCenter
-                        text: "항목 목록은 따로 띄운 창에 있습니다."
+                        text: qsTr("항목 목록은 따로 띄운 창에 있습니다.")
                         color: Theme.text; font.pixelSize: 13
                     }
                     Button {
                         Layout.alignment: Qt.AlignHCenter
-                        text: "그 창으로 가기"
+                        text: qsTr("그 창으로 가기")
                         flat: true
                         onClicked: win.focusItemWindow()
                     }
                     Button {
                         Layout.alignment: Qt.AlignHCenter
-                        text: "본 창으로 되돌리기"
+                        text: qsTr("본 창으로 되돌리기")
                         highlighted: true
                         onClicked: win.popItemsIn()
                     }
@@ -1496,7 +1506,7 @@ ApplicationWindow {
             visible: win.mode === "overview" && overviewLoader.status !== Loader.Ready
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-            text: "한눈에 보기를 준비하는 중…"
+            text: qsTr("한눈에 보기를 준비하는 중…")
             color: Theme.textDim; font.pixelSize: 13
         }
 
@@ -1526,12 +1536,12 @@ ApplicationWindow {
             Item { Layout.fillHeight: true }
             Text {
                 Layout.alignment: Qt.AlignHCenter
-                text: "가계부는 따로 띄운 창에 있습니다"
+                text: qsTr("가계부는 따로 띄운 창에 있습니다")
                 color: Theme.textDim; font.pixelSize: 14
             }
             Button {
                 Layout.alignment: Qt.AlignHCenter
-                text: "본 창으로 다시 넣기"
+                text: qsTr("본 창으로 다시 넣기")
                 flat: true
                 onClicked: win.popLedgerIn()
             }
@@ -1543,7 +1553,7 @@ ApplicationWindow {
             Layout.fillWidth: true
             spacing: 12
             Text {
-                text: "파일: " + backend.dataPath
+                text: qsTr("파일: %1").arg(backend.dataPath)
                 color: Theme.textDim
                 font.pixelSize: 12
                 elide: Text.ElideMiddle

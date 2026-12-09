@@ -1,0 +1,33 @@
+{
+  "기타": "Autre",
+
+  "급여": "Salaire",
+  "부업": "Activité annexe",
+  "상여금": "Prime",
+  "이자/배당": "Intérêts/dividendes",
+  "용돈": "Argent de poche",
+  "기타 수입": "Autres revenus",
+
+  "공과금": "Factures",
+  "주거/관리비": "Logement/charges",
+
+  "식비": "Alimentation",
+  "교통": "Transports",
+  "통신": "Téléphone/internet",
+  "보험": "Assurance",
+  "의료": "Santé",
+  "생활용품": "Articles ménagers",
+  "문화/여가": "Culture/loisirs",
+  "경조사": "Cadeaux/événements",
+  "교육": "Éducation",
+
+  "저축/투자": "Épargne/placements",
+  "대출 상환": "Remboursement de prêt",
+  "기타 지출": "Autres dépenses",
+
+  "카드": "Carte",
+  "계좌이체": "Virement",
+  "간편결제": "Paiement mobile",
+  "자동이체": "Prélèvement",
+  "지정 안 함": "Aucun"
+}

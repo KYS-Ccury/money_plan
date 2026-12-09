@@ -46,14 +46,14 @@ Card {
         spacing: 1
         Text { text: fig.label; color: Theme.textDim; font.pixelSize: 11 }
         Text {
-            text: backend.won(fig.value)
+            text: backend.won(fig.value, backend.uiRev)
             color: (fig.warnNegative && fig.value < 0) ? Theme.red : Theme.text
             font.pixelSize: 15; font.bold: true
         }
         Text {
             text: Math.round(fig.diff) === 0
-                  ? "오늘과 같음"
-                  : (fig.diff > 0 ? "+" : "−") + backend.won(Math.abs(fig.diff))
+                  ? qsTr("오늘과 같음")
+                  : (fig.diff > 0 ? "+" : "−") + backend.won(Math.abs(fig.diff), backend.uiRev)
             color: (fig.neutral || Math.round(fig.diff) === 0) ? Theme.textDim
                    : (fig.diff > 0 ? Theme.green : Theme.red)
             font.pixelSize: 11
@@ -62,8 +62,8 @@ Card {
 
     // 기간이 그대로 시점이 되었으므로 어떤 수든 들어온다 (12 의 배수면 '해' 로 읽는다)
     function futureLabel(k) {
-        if (k <= 0) return "오늘"
-        return k % 12 === 0 ? (k / 12) + "년 뒤" : k + "개월 뒤"
+        if (k <= 0) return qsTr("오늘")
+        return k % 12 === 0 ? qsTr("%1년 뒤").arg(k / 12) : qsTr("%1개월 뒤").arg(k)
     }
     function reloadFuture() {
         if (!pane.futureOpen)
@@ -115,15 +115,15 @@ Card {
     ConfirmDialog {
         id: deleteDialog
         property int row: -1
-        title: "항목 삭제"
-        okText: "삭제"
+        title: qsTr("항목 삭제")
+        okText: qsTr("삭제")
         onAccepted: backend.removeItem(deleteDialog.row)
     }
-    title: "항목 목록  (" + backend.itemCount + "개"
-           + (backend.offCount > 0 ? ", " + backend.offCount + "개 꺼짐" : "")
+    title: qsTr("항목 목록  (%1개%2%3)")
+           .arg(backend.itemCount)
+           .arg(backend.offCount > 0 ? qsTr(", %1개 꺼짐").arg(backend.offCount) : "")
            // 거르고 있을 때만 — 평소에는 itemCount 와 같은 수라 적을 까닭이 없다
-           + (backend.itemQuery !== "" ? "  ·  " + backend.visibleItemCount + "개 보임" : "")
-           + ")"
+           .arg(backend.itemQuery !== "" ? qsTr("  ·  %1개 보임").arg(backend.visibleItemCount) : "")
     ColumnLayout {
         anchors.fill: parent
         spacing: 6
@@ -191,7 +191,7 @@ Card {
                 }
                 ToolTip.visible: gripHover.hovered && !dragOut.active
                 ToolTip.delay: 400
-                ToolTip.text: "끌어서 목록만 제 창으로 떼어 냅니다 (Ctrl+Shift+1)"
+                ToolTip.text: qsTr("끌어서 목록만 제 창으로 떼어 냅니다 (Ctrl+Shift+1)")
             }
 
             // 검색. 무엇을 뒤질지 **칸 앞에서** 고른다 (전체 / 이름 / 분류).
@@ -205,7 +205,8 @@ Card {
                     id: scopeBox
                     objectName: "itemScopeBox"
                     anchors.verticalCenter: parent.verticalCenter
-                    model: backend.itemScopeNames
+                    // 고르개는 차례(index)로만 오간다 — 보이는 이름만 옮겨 적는다
+                    model: backend.itemScopeNames.map(n => backend.tr(n, backend.uiRev))
                     currentIndex: backend.itemScope
                     onActivated: (index) => backend.itemScope = index
                     // ComboBox 는 고를 때 제 `currentIndex` 를 **직접** 적어서
@@ -219,13 +220,13 @@ Card {
                     implicitHeight: 32
                     font.pixelSize: 12
                     ToolTip.visible: hovered; ToolTip.delay: 500
-                    ToolTip.text: "무엇을 뒤질까요 — 전체(이름+분류) · 이름 · 분류"
+                    ToolTip.text: qsTr("무엇을 뒤질까요 — 전체(이름+분류) · 이름 · 분류")
                 }
                 TextField {
                     id: searchField
                     objectName: "itemSearchField"
                     anchors.verticalCenter: parent.verticalCenter
-                    placeholderText: "검색"
+                    placeholderText: qsTr("검색")
                     // 한쪽으로만 흐르는 묶음이다 — 치면 backend 로 가고, backend 가
                     // 바뀌면 칸이 따라온다. 칸에 직접 글자를 꽂지 않는다 (꽂으면
                     // 묶음이 끊겨 두 창의 칸이 따로 놀기 시작한다).
@@ -243,7 +244,7 @@ Card {
                     flat: true; implicitWidth: 28; leftPadding: 0; rightPadding: 0
                     onClicked: backend.clearItemQuery()
                     ToolTip.visible: hovered; ToolTip.delay: 400
-                    ToolTip.text: "검색 지우기 (Esc)"
+                    ToolTip.text: qsTr("검색 지우기 (Esc)")
                 }
             }
 
@@ -252,7 +253,7 @@ Card {
                 spacing: 6
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "분류별로 묶기"; color: Theme.textDim; font.pixelSize: 12
+                    text: qsTr("분류별로 묶기"); color: Theme.textDim; font.pixelSize: 12
                 }
                 Switch {
                     anchors.verticalCenter: parent.verticalCenter
@@ -265,7 +266,7 @@ Card {
                 spacing: 6
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "미래 보기"; color: Theme.textDim; font.pixelSize: 12
+                    text: qsTr("미래 보기"); color: Theme.textDim; font.pixelSize: 12
                 }
                 Switch {
                     objectName: "futureSwitch"
@@ -274,14 +275,14 @@ Card {
                     onToggled: pane.futureToggled(checked)
                     implicitHeight: 28
                     ToolTip.visible: hovered; ToolTip.delay: 500
-                    ToolTip.text: "줄마다 '그때 금액' 과 '달라지는 만큼' 칸을 더해 보여 줍니다"
+                    ToolTip.text: qsTr("줄마다 '그때 금액' 과 '달라지는 만큼' 칸을 더해 보여 줍니다")
                 }
             }
             Text {
                 visible: backend.groupByCategory && !pane.futureOpen
                 height: 28
                 verticalAlignment: Text.AlignVCenter
-                text: "헤더를 누르면 접기/펼치기  ·  ▲▼ 는 같은 분류 안에서 옮깁니다"
+                text: qsTr("헤더를 누르면 접기/펼치기  ·  ▲▼ 는 같은 분류 안에서 옮깁니다")
                 color: Theme.textDim; font.pixelSize: 11
             }
             // 시점을 바꾸는 자리는 '기간' 칸 하나뿐이다 — 어디인지 적어 둔다.
@@ -291,7 +292,7 @@ Card {
                 visible: pane.futureOpen
                 height: 28
                 verticalAlignment: Text.AlignVCenter
-                text: "위 " + backend.months + "개월 기간과 견줍니다  ·  바꾸려면 '기간' 칸을 고치세요"
+                text: qsTr("위 %1개월 기간과 견줍니다  ·  바꾸려면 '기간' 칸을 고치세요").arg(backend.months)
                 color: Theme.textDim; font.pixelSize: 11
                 elide: Text.ElideRight
             }
@@ -316,7 +317,7 @@ Card {
                 spacing: 22
                 Column {
                     spacing: 1
-                    Text { text: "그때"; color: Theme.textDim; font.pixelSize: 11 }
+                    Text { text: qsTr("그때"); color: Theme.textDim; font.pixelSize: 11 }
                     Text {
                         text: pane.futureLabel(pane.futureMonths)
                         color: Theme.accent; font.pixelSize: 15; font.bold: true
@@ -324,18 +325,18 @@ Card {
                     Text { text: pane.futureSnap.dateText; color: Theme.textDim; font.pixelSize: 11 }
                 }
                 SnapFigure {
-                    label: "보유 자금"; value: pane.futureSnap.capital; base: pane.nowSnap.capital
+                    label: qsTr("보유 자금"); value: pane.futureSnap.capital; base: pane.nowSnap.capital
                 }
                 SnapFigure {
-                    label: "묶인 돈 (보증금)"; neutral: true
+                    label: qsTr("묶인 돈 (보증금)"); neutral: true
                     value: pane.futureSnap.tied; base: pane.nowSnap.tied
                 }
                 SnapFigure {
-                    label: "쓸 수 있는 돈"; warnNegative: true
+                    label: qsTr("쓸 수 있는 돈"); warnNegative: true
                     value: pane.futureSnap.spendable; base: pane.nowSnap.spendable
                 }
                 SnapFigure {
-                    label: "순 자본"; value: pane.futureSnap.net; base: pane.nowSnap.net
+                    label: qsTr("순 자본"); value: pane.futureSnap.net; base: pane.nowSnap.net
                 }
             }
         }
@@ -345,16 +346,16 @@ Card {
             Layout.fillWidth: true
             Layout.rightMargin: 12
             spacing: 8
-            Text { text: "이름"; color: Theme.textDim; font.pixelSize: 12; Layout.preferredWidth: 180 }
-            Text { text: "분류"; color: Theme.textDim; font.pixelSize: 12; Layout.preferredWidth: 110 }
-            Text { text: "금액"; color: Theme.textDim; font.pixelSize: 12; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
+            Text { text: qsTr("이름"); color: Theme.textDim; font.pixelSize: 12; Layout.preferredWidth: 180 }
+            Text { text: qsTr("분류"); color: Theme.textDim; font.pixelSize: 12; Layout.preferredWidth: 110 }
+            Text { text: qsTr("금액"); color: Theme.textDim; font.pixelSize: 12; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
             Text {
-                text: "연이율"; color: Theme.textDim; font.pixelSize: 12
+                text: qsTr("연이율"); color: Theme.textDim; font.pixelSize: 12
                 // 줄과 같은 눈금 (줄 폭 = 목록 폭 − 14)
                 visible: list.width > 614 && !pane.futureOpen
                 Layout.preferredWidth: 64; horizontalAlignment: Text.AlignRight
             }
-            Text { text: "월 환산"; color: Theme.textDim; font.pixelSize: 12; Layout.preferredWidth: 150; horizontalAlignment: Text.AlignRight }
+            Text { text: qsTr("월 환산"); color: Theme.textDim; font.pixelSize: 12; Layout.preferredWidth: 150; horizontalAlignment: Text.AlignRight }
             Text {
                 visible: pane.futureOpen
                 text: pane.futureLabel(pane.futureMonths)
@@ -363,7 +364,7 @@ Card {
             }
             Text {
                 visible: pane.futureOpen
-                text: "달라지는 만큼"; color: Theme.textDim; font.pixelSize: 12
+                text: qsTr("달라지는 만큼"); color: Theme.textDim; font.pixelSize: 12
                 Layout.preferredWidth: 104; horizontalAlignment: Text.AlignRight
             }
             Item { Layout.preferredWidth: list.width > 614 ? 104 : 56 }
@@ -424,25 +425,25 @@ Card {
                         Behavior on rotation { NumberAnimation { duration: Theme.fast } }
                     }
                     Text {                       // 1차 분류 (주거·생활·금융…)
-                        text: secHeader.info.group || ""
+                        text: secHeader.info.group ? backend.tr(secHeader.info.group, backend.uiRev) : ""
                         visible: text !== ""
                         color: Theme.textDim; font.pixelSize: 10
                     }
                     Text {
-                        text: secHeader.section; color: Theme.text; font.pixelSize: 13; font.bold: true
+                        text: backend.tr(secHeader.section, backend.uiRev); color: Theme.text; font.pixelSize: 13; font.bold: true
                         Layout.maximumWidth: 150
                         elide: Text.ElideRight
                     }
                     Rectangle {
                         width: cntText.implicitWidth + 12; height: 18; radius: 9
                         color: Theme.accentSoft
-                        Text { id: cntText; anchors.centerIn: parent; text: secHeader.info.count + "개"; color: Theme.text; font.pixelSize: 10 }
+                        Text { id: cntText; anchors.centerIn: parent; text: qsTr("%1개").arg(secHeader.info.count); color: Theme.text; font.pixelSize: 10 }
                     }
                     Item { Layout.fillWidth: true }
-                    Text { text: "합계 " + backend.won(secHeader.info.total); color: Theme.text; font.pixelSize: 12 }
+                    Text { text: qsTr("합계 %1").arg(backend.won(secHeader.info.total, backend.uiRev)); color: Theme.text; font.pixelSize: 12 }
                     Text {
                         visible: secHeader.info.monthly !== 0
-                        text: "월 " + (secHeader.info.monthly > 0 ? "+" : "") + backend.won(secHeader.info.monthly)
+                        text: qsTr("월 %1%2").arg(secHeader.info.monthly > 0 ? "+" : "").arg(backend.won(secHeader.info.monthly, backend.uiRev))
                         color: secHeader.info.monthly > 0 ? Theme.green : Theme.red
                         font.pixelSize: 12
                     }
@@ -609,7 +610,7 @@ Card {
                             id: catText
                             anchors.centerIn: parent
                             width: Math.min(implicitWidth, parent.width - 8)
-                            text: rowItem.category; color: Theme.text; font.pixelSize: 11
+                            text: backend.tr(rowItem.category, backend.uiRev); color: Theme.text; font.pixelSize: 11
                             elide: Text.ElideRight
                             horizontalAlignment: Text.AlignHCenter
                         }
@@ -702,15 +703,15 @@ Card {
                             onClicked: backend.toggleItemActive(backend.sourceRowAt(rowItem.index))
                             ToolTip.visible: hovered; ToolTip.delay: 500
                             ToolTip.text: rowItem.active
-                                          ? "잠시 끕니다 (지우지 않고 계산에서만 뺍니다)"
-                                          : "다시 켭니다"
+                                          ? qsTr("잠시 끕니다 (지우지 않고 계산에서만 뺍니다)")
+                                          : qsTr("다시 켭니다")
                         }
                         ToolButton {
                             text: "▤"; font.pixelSize: 12; implicitWidth: 32
                             Material.foreground: Theme.accent
                             onClicked: backend.toLedger(backend.sourceRowAt(rowItem.index))
                             ToolTip.visible: hovered; ToolTip.delay: 500
-                            ToolTip.text: "이 항목을 가계부에 기록 (이름이 겹치면 넣지 않습니다)"
+                            ToolTip.text: qsTr("이 항목을 가계부에 기록 (이름이 겹치면 넣지 않습니다)")
                         }
                         // 묶어 보면 보이는 차례와 원본 차례가 달라서, 같은 분류 안에서만 옮긴다
                         ToolButton {
@@ -719,7 +720,7 @@ Card {
                             enabled: backend.groupByCategory ? rowItem.groupPos > 0
                                                              : rowItem.index > 0
                             ToolTip.visible: hovered; ToolTip.delay: 700
-                            ToolTip.text: backend.groupByCategory ? "같은 분류 안에서 위로" : "위로"
+                            ToolTip.text: backend.groupByCategory ? qsTr("같은 분류 안에서 위로") : qsTr("위로")
                             onClicked: {
                                 var r = backend.sourceRowAt(rowItem.index)
                                 if (backend.groupByCategory) backend.moveInGroup(r, -1)
@@ -732,7 +733,7 @@ Card {
                             enabled: backend.groupByCategory ? rowItem.groupPos < rowItem.groupCount - 1
                                                              : rowItem.index < backend.itemCount - 1
                             ToolTip.visible: hovered; ToolTip.delay: 700
-                            ToolTip.text: backend.groupByCategory ? "같은 분류 안에서 아래로" : "아래로"
+                            ToolTip.text: backend.groupByCategory ? qsTr("같은 분류 안에서 아래로") : qsTr("아래로")
                             onClicked: {
                                 var r = backend.sourceRowAt(rowItem.index)
                                 if (backend.groupByCategory) backend.moveInGroup(r, 1)
@@ -745,7 +746,7 @@ Card {
                             onClicked: {
                                 // 저장해 둔 번호는 그 사이 삭제가 있었으면 밀려 있다. 누르는 순간 다시 확인한다
                                 deleteDialog.row = backend.sourceRowAt(rowItem.index)
-                                deleteDialog.message = "'" + rowItem.name + "' 항목을 삭제할까요?"
+                                deleteDialog.message = qsTr("'%1' 항목을 삭제할까요?").arg(rowItem.name)
                                 deleteDialog.open()
                             }
                         }
@@ -756,7 +757,7 @@ Card {
             Text {
                 anchors.centerIn: parent
                 visible: backend.itemCount === 0
-                text: "항목이 없습니다.  ＋ 항목 추가 를 눌러 시작하세요."
+                text: qsTr("항목이 없습니다.  ＋ 항목 추가 를 눌러 시작하세요.")
                 color: Theme.textDim
             }
         }
@@ -767,7 +768,7 @@ Card {
             Layout.fillWidth: true
         }
         Text {
-            text: "행 더블클릭: 수정   ⏸: 잠시 끄기   ▤: 가계부에 기록   ▲▼: 순서   ✕: 삭제"
+            text: qsTr("행 더블클릭: 수정   ⏸: 잠시 끄기   ▤: 가계부에 기록   ▲▼: 순서   ✕: 삭제")
             color: Theme.textDim; font.pixelSize: 11
         }
     }

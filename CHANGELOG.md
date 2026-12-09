@@ -15,6 +15,98 @@ apart.
 
 ---
 
+## 0.27.0 — 2026-12-09
+
+Language packs: the whole app — screens, popups, messages, Excel/PDF — can now be
+shown in English, Japanese, Spanish, French or Russian, and the currency is chosen
+separately from the language.
+
+화면·팝업·알림·엑셀/PDF 까지 영어·일본어·스페인어·프랑스어·러시아어로 볼 수 있고,
+통화는 언어와 따로 고릅니다.
+
+### Added
+
+- **`capital_calc/i18n.py`** (no Qt): `LANGUAGES`, `CURRENCIES`, the active
+  language/currency, `tr()` for Python strings, `money()` / `unit()` /
+  `compact()` for amounts. Translations are flat JSON catalogs
+  `capital_calc/locales/<lang>/*.json` keyed by the **Korean source text**; all
+  files of a language are merged, a missing key falls back to Korean.
+- **`capital_calc/translator.py`** — a `QTranslator` subclass whose
+  `translate()` reads the same catalogs, so QML `qsTr("…")` and Python `tr("…")`
+  share one set of files (no lupdate/lrelease step). It returns the **source text**
+  when there is no translation: returning `""` made PySide hand Qt an empty
+  non-null `QString`, which Qt takes as "translated to blank" — every `qsTr` and
+  some of Qt's own strings came out empty.
+- **Language** (⋯ → 언어 · Language): `Backend.language` / `setLanguage()`,
+  stored in the window ini as `appearance/language`. Startup order is
+  `CAPITAL_LANG` env → ini → system locale → English. `main.py` connects
+  `languageChanged` to `engine.retranslate()`.
+- **Currency** (⋯ → 통화): KRW, USD, EUR, JPY, GBP, RUB. Stored in the plan file as
+  `Workspace.currency` (a file without the field is read as KRW; a new plan takes
+  the language's default), changed through the undoable `setCurrency()`. Only the
+  display changes — no exchange-rate conversion. `model.won()` now delegates to
+  `i18n.money()`; Korean + KRW output is unchanged (`1,234원`).
+- `backend.uiRev`: every QML `backend.won(x)` became `backend.won(x, backend.uiRev)`
+  (and `backend.tr(name, backend.uiRev)` for names that come from Python), so a
+  currency/language change re-evaluates those bindings; `_refresh_texts()` also
+  emits `dataChanged` on the item and ledger models. `backend.currencyUnit`
+  replaces the hard-coded "원" next to amount fields; `backend.compact()` replaces
+  the Korean-only 만/억 shortening in `SideTiles`.
+- Data stays Korean: plan/ledger category names, payment methods, bank header
+  patterns and the "항목" sheet of the Excel export (re-read by the plan importer)
+  are never translated — only displayed through `tr()`. The plan importer now also
+  recognises translated category names (`translated_category()`, used by
+  `match_category()` against the text *before* it strips parentheses, so
+  "積立/貯蓄（月）" matches; the line reader tries runs of 2–4 words such as
+  "Fianza de vivienda" before single-word guesses, otherwise "income" alone would
+  win and leave "Salary Monthly" as the name), and every language's paste
+  example uses that language's exact category names — a test parses each one.
+- `tests/test_i18n.py`: every `qsTr` literal and Python `tr("…")` literal has an
+  English entry, every language has every English key, placeholders (`%1`,
+  `{name}`) match, a source has one translation per language, all `@undoable`
+  labels are covered, money formats per language, currency round-trip and undo,
+  language saved to the ini. `conftest.py` pins `CAPITAL_LANG=ko`.
+- Catalogs for English, Japanese, Spanish, French and Russian: 35 files and about
+  1,030 source strings per language.
+- `packaging/CapitalCalc.spec` bundles `capital_calc/locales`.
+
+### 더한 것
+
+- **`capital_calc/i18n.py`** (Qt 없음): 언어·통화 목록과 지금 고른 값, 파이썬 글자용
+  `tr()`, 금액용 `money()`/`unit()`/`compact()`. 번역표는 `capital_calc/locales/<언어>/*.json`
+  — **한국어 원문 → 번역** 꼴이고 한 언어의 파일을 모두 합쳐 쓴다. 없는 말은 한국어로.
+- **`capital_calc/translator.py`** — 같은 번역표를 읽는 `QTranslator`. QML `qsTr` 과
+  파이썬 `tr` 이 파일 한 벌을 같이 쓴다. 번역이 없으면 **원문**을 돌려준다 —
+  `""` 를 돌려주면 PySide 가 '비었지만 null 아닌' QString 을 넘기고 Qt 가 그것을
+  '빈칸으로 번역됨' 으로 읽어, 모든 `qsTr` 과 Qt 자체 글자가 빈칸이 됐다.
+- **언어** (⋯ → 언어 · Language): `Backend.language`/`setLanguage()`, 창 ini 의
+  `appearance/language` 에 적는다. 켤 때는 환경변수 `CAPITAL_LANG` → ini → 시스템
+  언어 → 영어 순. `main.py` 가 `languageChanged` 를 `engine.retranslate()` 에 잇는다.
+- **통화** (⋯ → 통화): 원·달러·유로·엔·파운드·루블. 계획 파일의
+  `Workspace.currency` 에 적는다 (칸이 없는 예전 파일은 원화, 새 계획은 언어의 기본
+  통화). 되돌릴 수 있는 `setCurrency()` 로 바꾼다. 표시만 바뀌고 환율 계산은 없다.
+  `model.won()` 이 `i18n.money()` 를 부르며, 한국어·원화 출력(`1,234원`)은 그대로.
+- `backend.uiRev`: QML 의 `backend.won(x)` 를 모두 `backend.won(x, backend.uiRev)` 로
+  (파이썬이 주는 이름은 `backend.tr(이름, backend.uiRev)`) 바꿔, 통화·언어가 바뀌면
+  바인딩이 다시 돈다. `_refresh_texts()` 는 항목·가계부 모델에 `dataChanged` 도 낸다.
+  금액 칸 옆 "원" 은 `backend.currencyUnit`, `SideTiles` 의 만/억 줄임은
+  `backend.compact()` 가 대신한다.
+- 데이터는 한국어 그대로: 계획·가계부 분류 이름, 결제수단, 은행 머리글, 엑셀의
+  "항목" 시트(계획 가져오기가 다시 읽는다)는 번역하지 않고 보일 때만 `tr()` 로 옮긴다.
+  계획 가져오기는 번역된 분류 이름도 읽는다(`translated_category()`. 괄호를 걷기 전
+  글자와 견주어 "積立/貯蓄（月）" 도 맞는다. 줄 읽기는 "Fianza de vivienda" 같은 2~4 낱말
+  묶음을 낱말 짐작보다 먼저 본다 — 아니면 "income" 하나가 먼저 잡혀 이름이
+  "Salary Monthly" 로 남는다). 언어마다 붙여넣기
+  예시가 그 말의 분류 이름을 그대로 쓰고, 테스트가 예시를 하나씩 읽어 본다.
+- 번역표: 영어·일본어·스페인어·프랑스어·러시아어, 언어마다 35개 파일·약 1,030개 원문.
+- `tests/test_i18n.py`: 모든 `qsTr`·파이썬 `tr("…")` 원문의 영어, 모든 언어의 키
+  완비, 자리표(`%1`, `{name}`) 일치, 한 언어 안에서 같은 원문은 한 번역, `@undoable`
+  이름, 언어별 금액 꼴, 통화 저장·되돌리기, 언어 ini 저장. `conftest.py` 는
+  `CAPITAL_LANG=ko` 로 고정한다.
+- `packaging/CapitalCalc.spec` 이 `capital_calc/locales` 를 묶는다.
+
+---
+
 ## 0.26.1 — 2026-12-08
 
 0.26.0 을 Microsoft Store 인증에 제출했습니다. 그 과정에서 나온 빌드 스크립트 버그

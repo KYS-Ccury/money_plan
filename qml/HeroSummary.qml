@@ -47,7 +47,7 @@ ColumnLayout {
                 Layout.preferredWidth: 1
                 spacing: 6
                 Text {
-                    text: backend.months + "개월 후 순 자본"
+                    text: qsTr("%1개월 후 순 자본").arg(backend.months)
                     color: Theme.heroLabel; font.pixelSize: 11
                 }
                 AnimatedMoney {
@@ -59,11 +59,12 @@ ColumnLayout {
                 Text {
                     Layout.fillWidth: true
                     text: backend.target <= 0
-                          ? "목표 자본금을 정하면 달성률이 여기에 섭니다."
+                          ? qsTr("목표 자본금을 정하면 달성률이 여기에 섭니다.")
                           : (hero.reached
-                             ? "목표를 <b>" + backend.won(backend.gap) + "</b> 넘어섰습니다."
-                             : "목표의 <b>" + Math.round(hero.progress * 100) + "%</b> 까지 왔습니다  ·  "
-                               + backend.won(-backend.gap) + " 남음")
+                             ? qsTr("목표를 <b>%1</b> 넘어섰습니다.").arg(backend.won(backend.gap, backend.uiRev))
+                             : qsTr("목표의 <b>%1%</b> 까지 왔습니다  ·  %2 남음")
+                               .arg(Math.round(hero.progress * 100))
+                               .arg(backend.won(-backend.gap, backend.uiRev)))
                     textFormat: Text.RichText
                     color: Theme.heroDim; font.pixelSize: 10
                     wrapMode: Text.Wrap
@@ -92,16 +93,16 @@ ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 8
                     Rectangle { width: 7; height: 7; radius: 4; color: Theme.lime }
-                    Text { text: "지금 보유"; color: Theme.heroLabel; font.pixelSize: 10 }
+                    Text { text: qsTr("지금 보유"); color: Theme.heroLabel; font.pixelSize: 10 }
                     Text {
-                        text: backend.won(backend.capital)
+                        text: backend.won(backend.capital, backend.uiRev)
                         color: Theme.heroText; font.pixelSize: 12; font.bold: true
                     }
                     Item { Layout.fillWidth: true }
                     Rectangle { width: 7; height: 7; radius: 4; color: "#7fa791" }
-                    Text { text: "목표"; color: Theme.heroLabel; font.pixelSize: 10 }
+                    Text { text: qsTr("목표"); color: Theme.heroLabel; font.pixelSize: 10 }
                     Text {
-                        text: backend.target > 0 ? backend.won(backend.target) : "없음"
+                        text: backend.target > 0 ? backend.won(backend.target, backend.uiRev) : qsTr("없음")
                         color: Theme.heroText; font.pixelSize: 12; font.bold: true
                     }
                 }

@@ -21,7 +21,7 @@ Rectangle {
     // 붙는다 — 그 장 안의 것들은 `extra` 로 들어와 아래 `extraCol` 에 선다.
     property var extraNames: []
     default property alias extra: extraCol.data
-    readonly property var slideNames: ["자산 추이", "기간 요약", "지출 현황"].concat(extraNames)
+    readonly property var slideNames: [qsTr("자산 추이"), qsTr("기간 요약"), qsTr("지출 현황")].concat(extraNames)
     readonly property int slideCount: slideNames.length
     // 장이 줄면(시나리오가 하나로 줄어 '비교' 가 빠지는 등) 없는 장에 머물지 않게
     onSlideCountChanged: if (slide >= slideCount) slide = 0
@@ -60,7 +60,7 @@ Rectangle {
                     RowLayout {
                         spacing: Theme.padSm
                         Text {
-                            text: backend.months + "개월 후 예상 순 자본"
+                            text: qsTr("%1개월 후 예상 순 자본").arg(backend.months)
                             color: Theme.textDim
                             font.pixelSize: Theme.szLabel
                             font.bold: true
@@ -76,8 +76,8 @@ Rectangle {
                                 id: gapText
                                 anchors.centerIn: parent
                                 text: backend.gap >= 0
-                                      ? "목표 +" + backend.won(backend.gap) + " 초과"
-                                      : "목표까지 " + backend.won(-backend.gap)
+                                      ? qsTr("목표 +%1 초과").arg(backend.won(backend.gap, backend.uiRev))
+                                      : qsTr("목표까지 %1").arg(backend.won(-backend.gap, backend.uiRev))
                                 color: backend.gap >= 0 ? Theme.green : Theme.red
                                 font.pixelSize: Theme.szLabelSm
                                 font.bold: true
@@ -94,8 +94,10 @@ Rectangle {
                     }
                     Text {
                         Layout.fillWidth: true
-                        text: backend.months + "개월간 수입 +" + backend.won(backend.periodIncome)
-                              + " · 필요 자금 -" + backend.won(backend.required) + " 반영"
+                        text: qsTr("%1개월간 수입 +%2 · 필요 자금 -%3 반영")
+                              .arg(backend.months)
+                              .arg(backend.won(backend.periodIncome, backend.uiRev))
+                              .arg(backend.won(backend.required, backend.uiRev))
                         color: Theme.textDim
                         font.pixelSize: Theme.szBodySm
                         elide: Text.ElideRight
@@ -107,7 +109,7 @@ Rectangle {
                     Layout.alignment: Qt.AlignTop | Qt.AlignRight
                     spacing: Theme.padXs
                     Text {
-                        text: "목표 달성률"
+                        text: qsTr("목표 달성률")
                         color: Theme.textDim
                         font.pixelSize: Theme.szLabelSm
                         Layout.alignment: Qt.AlignRight
@@ -123,8 +125,8 @@ Rectangle {
                     Text {
                         // 만기에 받을 적금까지 세면 얼마가 되는지 (시안의 둘째 줄)
                         visible: backend.pendingInflow.total > 0 && backend.target > 0
-                        text: "만기 적금 포함 시 "
-                              + (backend.pendingInflow.progressWith * 100).toFixed(1) + "%"
+                        text: qsTr("만기 적금 포함 시 %1%")
+                              .arg((backend.pendingInflow.progressWith * 100).toFixed(1))
                         color: Theme.accent
                         font.pixelSize: Theme.szBodySm
                         Layout.alignment: Qt.AlignRight
@@ -159,47 +161,47 @@ Rectangle {
             spacing: Theme.padSm
 
             Text {
-                text: backend.months + "개월 동안"
+                text: qsTr("%1개월 동안").arg(backend.months)
                 color: Theme.textDim
                 font.pixelSize: Theme.szLabel
                 font.bold: true
             }
             // 예전 오른쪽 '요약' 카드의 줄들 — 월 수지는 `SideTiles` 로, 물가 칸도 그리로 갔다
-            StatRow { label: backend.months + "개월 수입"; value: backend.periodIncome; prefix: "+"; valueColor: Theme.green }
-            StatRow { label: backend.months + "개월 필요 자금"; value: backend.required; prefix: "-"; valueColor: Theme.red }
+            StatRow { label: qsTr("%1개월 수입").arg(backend.months); value: backend.periodIncome; prefix: "+"; valueColor: Theme.green }
+            StatRow { label: qsTr("%1개월 필요 자금").arg(backend.months); value: backend.required; prefix: "-"; valueColor: Theme.red }
             StatRow {
-                label: "일시 수입"; value: backend.onceIncome; prefix: "+"; valueColor: Theme.green
+                label: qsTr("일시 수입"); value: backend.onceIncome; prefix: "+"; valueColor: Theme.green
                 visible: backend.onceIncome > 0
             }
             StatRow {
-                label: "일시 지출"; value: backend.onceCost; prefix: "-"; valueColor: Theme.red
+                label: qsTr("일시 지출"); value: backend.onceCost; prefix: "-"; valueColor: Theme.red
                 visible: backend.onceCost > 0
             }
             // 적금은 매달 '월 지출' 로 빠져나가지만 그만큼 통장에 쌓인다 — 그 돈이
             // 어디로 갔는지 안 보이면 숫자가 안 맞아 보인다
             StatRow {
-                label: backend.months + "개월 후 보유 자금"
+                label: qsTr("%1개월 후 보유 자금").arg(backend.months)
                 value: backend.capitalAtEnd; valueColor: Theme.green
                 visible: Math.round(backend.capitalGrowth) !== 0
             }
             Text {
                 visible: Math.round(backend.capitalGrowth) !== 0
-                text: "적금 적립 · 예금 이자 · 대출 원금이 더해져 "
-                      + (backend.capitalGrowth >= 0 ? "+" : "-")
-                      + backend.won(Math.abs(backend.capitalGrowth))
+                text: qsTr("적금 적립 · 예금 이자 · 대출 원금이 더해져 %1%2")
+                      .arg(backend.capitalGrowth >= 0 ? "+" : "-")
+                      .arg(backend.won(Math.abs(backend.capitalGrowth), backend.uiRev))
                 color: Theme.textDim; font.pixelSize: Theme.szLabelSm
                 wrapMode: Text.Wrap
                 Layout.fillWidth: true; Layout.preferredWidth: 1
             }
             Rectangle { Layout.fillWidth: true; height: 1; color: Theme.cardBorder }
             StatRow {
-                label: backend.months + "개월 후 순 자본"
+                label: qsTr("%1개월 후 순 자본").arg(backend.months)
                 value: backend.net
                 emphasis: true
                 valueColor: backend.net >= 0 ? Theme.green : Theme.red
             }
             StatRow {
-                label: "지금 돈으로 (물가 " + backend.inflation + "%)"
+                label: qsTr("지금 돈으로 (물가 %1%)").arg(backend.inflation)
                 value: backend.netReal
                 valueColor: Theme.textDim
                 visible: backend.inflation > 0
@@ -207,8 +209,10 @@ Rectangle {
             Text {
                 visible: backend.inflation > 0 && backend.target > 0
                 Layout.fillWidth: true
-                text: "목표 " + backend.won(backend.target) + " 는 "
-                      + backend.months + "개월 뒤 지금 돈 " + backend.won(backend.targetReal) + " 만큼입니다."
+                text: qsTr("목표 %1 는 %2개월 뒤 지금 돈 %3 만큼입니다.")
+                      .arg(backend.won(backend.target, backend.uiRev))
+                      .arg(backend.months)
+                      .arg(backend.won(backend.targetReal, backend.uiRev))
                 color: Theme.textDim; font.pixelSize: Theme.szLabelSm; wrapMode: Text.Wrap
             }
             Item { Layout.fillHeight: true }
@@ -222,7 +226,7 @@ Rectangle {
             spacing: Theme.padSm
 
             Text {
-                text: "분류별 비중"
+                text: qsTr("분류별 비중")
                 color: Theme.textDim
                 font.pixelSize: Theme.szLabel
                 font.bold: true
@@ -235,7 +239,8 @@ Rectangle {
                 // 요약 화면의 도넛과 같은 셈 (`compositionOf`) — 따로 세지 않는다
                 slices: (backend.net, backend.compositionOf("월 지출", 0))
                 total: (backend.net, backend.compositionTotal("월 지출", 0))
-                centerTitle: "월 지출"
+                // 묶음 이름은 파이썬 쪽 이름이라 `backend.tr()` 로 옮긴다 (위 두 줄의 키는 그대로)
+                centerTitle: backend.tr("월 지출", backend.uiRev)
             }
         }
 

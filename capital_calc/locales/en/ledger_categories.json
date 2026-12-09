@@ -1,0 +1,33 @@
+{
+  "기타": "Other",
+
+  "급여": "Salary",
+  "부업": "Side job",
+  "상여금": "Bonus",
+  "이자/배당": "Interest/dividends",
+  "용돈": "Allowance",
+  "기타 수입": "Other income",
+
+  "공과금": "Utilities",
+  "주거/관리비": "Housing/maintenance",
+
+  "식비": "Food",
+  "교통": "Transport",
+  "통신": "Phone/internet",
+  "보험": "Insurance",
+  "의료": "Medical",
+  "생활용품": "Household goods",
+  "문화/여가": "Culture/leisure",
+  "경조사": "Gifts/events",
+  "교육": "Education",
+
+  "저축/투자": "Savings/investing",
+  "대출 상환": "Loan repayment",
+  "기타 지출": "Other spending",
+
+  "카드": "Card",
+  "계좌이체": "Bank transfer",
+  "간편결제": "Mobile pay",
+  "자동이체": "Auto debit",
+  "지정 안 함": "Not set"
+}

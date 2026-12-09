@@ -15,6 +15,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from . import i18n
+from .i18n import tr
 from .import_ledger import (_clean, _decode, _rows_from_csv, file_kind, open_sheets,
                             parse_amount, parse_date_text, read_table, xlsx_source)
 from .model import (CATEGORY_ALIASES, CATEGORY_INFO, HOUSING_BUY, HOUSING_TYPE_LIST,
@@ -177,6 +179,28 @@ def parse_repayments(text: str, default_year: int | None = None) -> list[dict]:
     return out
 
 
+def _norm_paren(s: str) -> str:
+    """번역 이름 견주기용: _norm 에 더해 괄호 글자만 뺀다 ('Savings (monthly)' = 'savingsmonthly')."""
+    return _norm(re.sub(r"[()（）]", "", s or ""))
+
+
+def translated_category(text: str) -> Category | None:
+    """다른 말로 옮긴 분류 이름 ('Monthly income', '積立/貯蓄（月）' …) 이 **그대로** 적혔는가.
+
+    그 말 화면의 붙여넣기 예시가 그 말의 분류 이름을 쓰므로, 그대로 붙여 넣어도
+    읽혀야 한다. 한국어 이름·옛 이름·낱말 짐작은 match_category 가 따로 본다.
+    """
+    t = _norm_paren(text)
+    if not t:
+        return None
+    for cat in Category:
+        for code in i18n.LANGUAGE_CODES:
+            name = i18n.lookup(cat.value, code)
+            if name and _norm_paren(name) == t:
+                return cat
+    return None
+
+
 def match_category(text: str) -> tuple[Category | None, str]:
     """적힌 분류 이름 → (분류, 주거 형태). 못 알아보면 (None, "").
 
@@ -185,6 +209,7 @@ def match_category(text: str) -> tuple[Category | None, str]:
     raw = _clean(text)
     if not raw:
         return None, ""
+    whole = raw          # 괄호를 걷어 내기 전 — 번역 이름 ('積立/貯蓄（月）') 은 괄호까지가 이름이다
 
     housing = ""
     inside = re.search(r"[(（]([^)）]*)[)）]", raw)
@@ -206,6 +231,9 @@ def match_category(text: str) -> tuple[Category | None, str]:
     for old, new in CATEGORY_ALIASES.items():  # 예전 이름으로 적어 둔 것
         if _norm(old) == t:
             return Category(new), housing
+    cat = translated_category(whole)
+    if cat is not None:
+        return cat, housing
 
     for word, cat in CATEGORY_WORDS:
         if word in t:
@@ -342,12 +370,14 @@ def rows_from_table(rows: list[list[str]], default_year: int | None = None) -> t
             cat, housing = match_category(name)
         if cat is None:
             label = cat_text or name
-            problems.append(f"{n}번째 줄: 분류를 못 알아봤습니다 ('{label[:20]}')")
+            problems.append(tr("{n}번째 줄: 분류를 못 알아봤습니다 ('{text}')").format(
+                n=n, text=label[:20]))
             continue
 
         amount = parse_amount(cell(row, "amount"))
         if amount is None:
-            problems.append(f"{n}번째 줄: 금액을 못 읽었습니다 ('{cell(row, 'amount')[:20]}')")
+            problems.append(tr("{n}번째 줄: 금액을 못 읽었습니다 ('{text}')").format(
+                n=n, text=cell(row, 'amount')[:20]))
             continue
 
         # 이름 뒤의 '(꺼짐)' 은 꺼진 항목을 나타내던 꼬리다. 이제는 '켜짐' 칸에
@@ -444,19 +474,35 @@ def rows_from_lines(text: str, default_year: int | None = None) -> tuple[list[di
                 continue
             rest.append(p)
         if amount is None:
-            problems.append(f"{n}번째 줄: 금액을 못 찾았습니다 ('{line[:28]}')")
+            problems.append(tr("{n}번째 줄: 금액을 못 찾았습니다 ('{text}')").format(
+                n=n, text=line[:28]))
             continue
 
         cat, housing, cat_word = None, "", ""
-        for w in rest:                          # 분류로 보이는 낱말을 하나 찾는다
-            c, h = match_category(w)
-            if c is not None:
-                cat, housing, cat_word = c, h, w
+        # 여러 낱말로 된 번역 이름 ('Monthly income', 'Fianza de vivienda') 을 먼저 본다.
+        # 낱말 하나씩 먼저 보면 'income' 같은 낱말 짐작이 이름 한 토막을 먼저 집어
+        # 이름이 'Salary Monthly' 로 남는다. 한국어 줄은 번역 이름과 맞을 일이 없어
+        # 예전 그대로 아래에서 읽힌다.
+        for size in range(min(4, len(rest)), 1, -1):
+            for i in range(len(rest) - size + 1):
+                c = translated_category(" ".join(rest[i:i + size]))
+                if c is not None:
+                    cat, cat_word = c, " ".join(rest[i:i + size])
+                    rest = rest[:i] + [cat_word] + rest[i + size:]
+                    break
+            if cat is not None:
                 break
+        if cat is None:
+            for w in rest:                      # 분류로 보이는 낱말을 하나 찾는다
+                c, h = match_category(w)
+                if c is not None:
+                    cat, housing, cat_word = c, h, w
+                    break
         if cat is None:                         # 낱말 하나로는 안 되면 줄 전체로 본다
             cat, housing = match_category(" ".join(rest))
         if cat is None:
-            problems.append(f"{n}번째 줄: 분류를 못 알아봤습니다 ('{line[:28]}')")
+            problems.append(tr("{n}번째 줄: 분류를 못 알아봤습니다 ('{text}')").format(
+                n=n, text=line[:28]))
             continue
 
         name = " ".join(w for w in rest if w != cat_word and w not in ("원", "-", "+"))
@@ -472,9 +518,9 @@ def parse_text(text: str, default_year: int | None = None) -> tuple[list[dict], 
     rows, how = _rows_from_csv((text or "").encode("utf-8"))
     got, problems = rows_from_table(rows, default_year)
     if got:
-        return got, problems, f"머리글을 찾아 읽음 ({how})"
+        return got, problems, tr("머리글을 찾아 읽음") + f" ({how})"
     got, problems = rows_from_lines(text or "", default_year)
-    return got, problems, "줄마다 금액과 분류를 찾아 읽음"
+    return got, problems, tr("줄마다 금액과 분류를 찾아 읽음")
 
 
 def _sheets(path: Path, password: str = "") -> list[tuple[str, list[list[str]]]]:
@@ -507,14 +553,15 @@ def parse_file(path: str | Path, default_year: int | None = None,
         for name, rows in _sheets(p, password):
             got, problems = rows_from_table(rows, default_year)
             if got:
-                return got, problems, f"머리글을 찾아 읽음 (엑셀 '{name}' 시트)"
+                sheet = tr("엑셀 '{sheet}' 시트").format(sheet=name)
+                return got, problems, tr("머리글을 찾아 읽음") + f" ({sheet})"
             last = problems or last
-        return [], last, "엑셀에서 이름·분류·금액 머리글을 찾지 못했습니다"
+        return [], last, tr("엑셀에서 이름·분류·금액 머리글을 찾지 못했습니다")
 
     rows, how = read_table(p, password)
     got, problems = rows_from_table(rows, default_year)
     if got:
-        return got, problems, f"머리글을 찾아 읽음 ({how})"
+        return got, problems, tr("머리글을 찾아 읽음") + f" ({how})"
     text, _enc = _decode(p.read_bytes())
     got, problems = rows_from_lines(text, default_year)
-    return got, problems, "줄마다 금액과 분류를 찾아 읽음"
+    return got, problems, tr("줄마다 금액과 분류를 찾아 읽음")

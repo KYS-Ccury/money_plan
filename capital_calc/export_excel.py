@@ -19,10 +19,29 @@ from openpyxl.utils import get_column_letter
 
 from datetime import date
 
+from .i18n import money, tr, unit
 from .model import CATEGORY_INFO, REPAY_METHODS, Category, Plan, add_months, month_offset
 
-WON = '#,##0"원"'
+WON = '#,##0"원"'          # 한국어·원화일 때의 꼴. 내보낼 때는 `_money_format()` 을 쓴다
 PCT = "0.0%"
+
+
+def _money_format() -> str:
+    """금액 칸의 엑셀 표시 형식 — 화면의 돈 표시(`i18n.money`)와 같은 자리에 단위를 붙인다.
+
+    한국어·원화는 예전과 똑같이 '#,##0"원"', 일본어·엔화는 '#,##0"円"',
+    기호를 뒤에 붙이는 말(스페인어 등)은 '#,##0" €"', 그 밖은 '"$"#,##0'.
+    천 단위 구분자는 엑셀이 그 PC 의 지역 설정으로 보인다.
+    """
+    sample = money(1)                      # '1원' · '$1' · '1 €'
+    if sample.endswith("1"):               # 기호가 앞
+        return f'"{sample[:-1]}"#,##0'
+    return f'#,##0"{sample[1:]}"'
+
+
+def _ym_text(d: date) -> str:
+    """'2026년 08월' (달은 두 자리 — 예전 strftime('%Y년 %m월') 과 같다)."""
+    return tr("{y}년 {m}월").format(y=d.year, m=f"{d.month:02d}")
 HEAD_FILL = PatternFill("solid", fgColor="2B3B62")
 HEAD_FONT = Font(bold=True, color="FFFFFF")
 
@@ -74,9 +93,10 @@ def composition(plan: Plan, m: int = 0) -> dict[str, list[tuple[str, float]]]:
 def _shortfall_text(plan: Plan) -> str:
     sf = plan.shortfall()
     if sf["month"] is None:
-        return f"없음 ({sf['horizon']}개월 내 순 자본이 마이너스가 되지 않음)"
+        return tr("없음 ({n}개월 내 순 자본이 마이너스가 되지 않음)").format(n=sf["horizon"])
     d = add_months(plan.basis, sf["month"])
-    return f"{d.strftime('%Y년 %m월')} ({sf['month']}개월 뒤) · {sf['horizon']}개월 중 {sf['months']}개월 부족"
+    return tr("{when} ({m}개월 뒤) · {n}개월 중 {k}개월 부족").format(
+        when=_ym_text(d), m=sf["month"], n=sf["horizon"], k=sf["months"])
 
 
 
@@ -85,22 +105,26 @@ def _ledger_sheets(wb, ledger, plan=None) -> None:
     """가계부 시트 3장: 내역 / 월별(계획 대비 포함) / 연도별 (+ 막대 그래프)."""
     from openpyxl.chart import BarChart
 
-    ws = wb.create_sheet("가계부 내역")
-    _header(ws, 1, ["날짜", "수입/지출", "분류", "내용", "금액", "결제수단", "메모"])
+    WON = _money_format()       # noqa: N806 — 그때 고른 말·통화를 따른다
+    # 이 시트들은 사람이 읽으려고 내보낸다 (가계부 가져오기는 첫 시트 '요약' 을
+    # 읽으므로 이 파일을 그대로 되읽지 않는다) — 머리글·분류를 화면 말로 옮긴다.
+    ws = wb.create_sheet(tr("가계부 내역"))
+    _header(ws, 1, [tr("날짜"), tr("수입/지출"), tr("분류"), tr("내용"), tr("금액"),
+                    tr("결제수단"), tr("메모")])
     rows = sorted(ledger.entries, key=lambda e: e.date)
     for r, e in enumerate(rows, start=2):
         ws.cell(row=r, column=1, value=e.date)
-        ws.cell(row=r, column=2, value="수입" if e.is_income else "지출")
-        ws.cell(row=r, column=3, value=e.category)
+        ws.cell(row=r, column=2, value=tr("수입") if e.is_income else tr("지출"))
+        ws.cell(row=r, column=3, value=tr(e.category))
         ws.cell(row=r, column=4, value=e.name)
         ws.cell(row=r, column=5, value=e.signed).number_format = WON
         ws.cell(row=r, column=6, value=e.pay or None)
         ws.cell(row=r, column=7, value=e.note or None)
     _autowidth(ws)
 
-    ws = wb.create_sheet("가계부 월별")
-    _header(ws, 1, ["연월", "수입", "지출", "남은 돈", "건수",
-                    "계획 수입", "계획 지출", "지출 차이"])
+    ws = wb.create_sheet(tr("가계부 월별"))
+    _header(ws, 1, [tr("연월"), tr("수입"), tr("지출"), tr("남은 돈"), tr("건수"),
+                    tr("계획 수입"), tr("계획 지출"), tr("지출 차이")])
     months = sorted({e.ym for e in ledger.entries})
     basis = plan.basis if plan is not None else None
     for r, ym in enumerate(months, start=2):
@@ -122,16 +146,16 @@ def _ledger_sheets(wb, ledger, plan=None) -> None:
     _autowidth(ws)
     if months:
         bar = BarChart()
-        bar.title = "월별 수입 · 지출"
-        bar.y_axis.title = "원"
+        bar.title = tr("월별 수입 · 지출")
+        bar.y_axis.title = unit()
         bar.height, bar.width = 9, 22
         bar.add_data(Reference(ws, min_col=2, max_col=3, min_row=1, max_row=len(months) + 1), titles_from_data=True)
         bar.set_categories(Reference(ws, min_col=1, min_row=2, max_row=len(months) + 1))
         ws.add_chart(bar, "G2")
 
     if ledger.has_budgets():
-        ws = wb.create_sheet("가계부 예산")
-        _header(ws, 1, ["분류", "한 달 예산", "월평균 실제", "차이", "쓴 달 수"])
+        ws = wb.create_sheet(tr("가계부 예산"))
+        _header(ws, 1, [tr("분류"), tr("한 달 예산"), tr("월평균 실제"), tr("차이"), tr("쓴 달 수")])
         months = sorted({e.ym for e in ledger.entries})
         n = max(1, len(months))
         spent: dict[str, float] = {}
@@ -145,7 +169,7 @@ def _ledger_sheets(wb, ledger, plan=None) -> None:
         for r, c in enumerate(names, start=2):
             limit = ledger.budget_of(c)
             avg = spent.get(c, 0.0) / n
-            ws.cell(row=r, column=1, value=c)
+            ws.cell(row=r, column=1, value=tr(c))
             ws.cell(row=r, column=2, value=limit or None).number_format = WON
             ws.cell(row=r, column=3, value=avg).number_format = WON
             if limit > 0:
@@ -153,8 +177,8 @@ def _ledger_sheets(wb, ledger, plan=None) -> None:
             ws.cell(row=r, column=5, value=len(used_months.get(c, ())))
         _autowidth(ws)
 
-    ws = wb.create_sheet("가계부 연도별")
-    _header(ws, 1, ["연도", "수입", "지출", "남은 돈", "건수"])
+    ws = wb.create_sheet(tr("가계부 연도별"))
+    _header(ws, 1, [tr("연도"), tr("수입"), tr("지출"), tr("남은 돈"), tr("건수")])
     for r, row in enumerate(ledger.totals_by_year(), start=2):
         ws.cell(row=r, column=1, value=row["year"])
         ws.cell(row=r, column=2, value=row["income"]).number_format = WON
@@ -172,36 +196,42 @@ def export_plan(plan: Plan, path: str | Path, scenarios: list[Plan] | None = Non
     s = plan.summary()
     sf = plan.shortfall()
     wb = Workbook()
+    WON = _money_format()       # noqa: N806 — 그때 고른 말·통화를 따른다
+
+    def later(d: date, m: int) -> str:
+        return tr("{when} ({m}개월 뒤)").format(when=_ym_text(d), m=m)
 
     # ---------------------------------------------------------- 요약
     ws = wb.active
-    ws.title = "요약"
+    ws.title = tr("요약")
     goal = s.goal_month()
     goal_text = (
-        "이미 달성" if goal == 0
-        else f"{add_months(plan.basis, goal).strftime('%Y년 %m월')} ({goal}개월 뒤)" if goal is not None
-        else "50년 내 도달 불가"
+        tr("이미 달성") if goal == 0
+        else later(add_months(plan.basis, goal), goal) if goal is not None
+        else tr("50년 내 도달 불가")
     )
     rows = [
-        ("기준일", plan.start_date, None),
-        ("기간(개월)", plan.months, None),
-        ("목표 자본금", plan.target, WON),
-        ("보유 자금 (0개월)", s.capital, WON),
-        (f"일시 지출 ({plan.months}개월 내)", s.once_cost, WON),
-        (f"일시 수입 ({plan.months}개월 내)", s.once_income, WON),
-        ("월 지출 (0개월)", s.monthly_cost, WON),
-        ("월 수입 (0개월)", s.monthly_income, WON),
-        (f"{s.months}개월 필요 자금", s.required, WON),
-        (f"{s.months}개월 수입", s.period_income, WON),
-        (f"{s.months}개월 후 순 자본", s.net, WON),
-        ("목표 대비", s.gap, WON),
-        ("달성률", s.progress if plan.target > 0 else None, PCT),
-        ("달성 예측", goal_text, None),
-        ("현금 부족 시작", _shortfall_text(plan), None),
-        (f"최저 순 자본 ({sf['horizon']}개월 내)", sf["min_net"], WON),
-        ("최저 시점", f"{add_months(plan.basis, sf['min_month']).strftime('%Y년 %m월')} ({sf['min_month']}개월 뒤)", None),
+        (tr("기준일"), plan.start_date, None),
+        (tr("기간(개월)"), plan.months, None),
+        (tr("목표 자본금"), plan.target, WON),
+        (tr("보유 자금 (0개월)"), s.capital, WON),
+        (tr("일시 지출 ({n}개월 내)").format(n=plan.months), s.once_cost, WON),
+        (tr("일시 수입 ({n}개월 내)").format(n=plan.months), s.once_income, WON),
+        (tr("월 지출 (0개월)"), s.monthly_cost, WON),
+        (tr("월 수입 (0개월)"), s.monthly_income, WON),
+        (tr("{n}개월 필요 자금").format(n=s.months), s.required, WON),
+        (tr("{n}개월 수입").format(n=s.months), s.period_income, WON),
+        (tr("{n}개월 후 순 자본").format(n=s.months), s.net, WON),
+        (tr("목표 대비"), s.gap, WON),
+        (tr("달성률"), s.progress if plan.target > 0 else None, PCT),
+        (tr("달성 예측"), goal_text, None),
+        (tr("현금 부족 시작"), _shortfall_text(plan), None),
+        (tr("최저 순 자본 ({n}개월 내)").format(n=sf["horizon"]), sf["min_net"], WON),
+        (tr("최저 시점"), later(add_months(plan.basis, sf["min_month"]), sf["min_month"]), None),
     ]
-    _header(ws, 1, ["항목", "값"])
+    # '요약' 은 사람이 읽는 시트라 머리글도 옮긴다. 계획 가져오기는 이름에 '항목' 이
+    # 든 시트를 먼저 보므로(import_plan._sheets) 아래 '항목' 시트 이름은 그대로 둔다.
+    _header(ws, 1, [tr("항목"), tr("값")])
     for i, (label, value, fmt) in enumerate(rows, start=2):
         ws.cell(row=i, column=1, value=label).font = Font(bold=True)
         cell = ws.cell(row=i, column=2, value=value)
@@ -213,6 +243,9 @@ def export_plan(plan: Plan, path: str | Path, scenarios: list[Plan] | None = Non
     ws = wb.create_sheet("항목")
     # 머리글 이름은 import_plan.HEADER_KEYS 와 짝이다 — 여기를 고치면 거기도 고친다.
     # '첫 달 상환액'·'총 이자'·'월 환산' 은 계산해서 보여 주는 값이라 다시 읽지 않는다.
+    # **이 시트는 화면 말로 옮기지 않는다** — 시트 이름·머리글·칸 값('예/아니오',
+    # 분류 이름, '계속', 'N일', 'N개월마다', '(꺼짐)' …)을 가져오기가 한국어로 되읽는다.
+    # 금액 칸의 표시 형식만 통화를 따른다 (값은 숫자라 되읽기에 상관없다).
     _header(ws, 1, ["이름", "분류", "금액", "연이율(%)", "원금 자본 포함", "시작일", "종료일",
                     "상환 방식", "첫 달 상환액", "총 이자", "중도 상환", "월 환산(0개월)", "연 상승률(%)",
                     "월 지원금", "만기까지 묶임", "받는 날", "복리", "세후 이자", "가계부 분류", "켜짐",
@@ -263,8 +296,9 @@ def export_plan(plan: Plan, path: str | Path, scenarios: list[Plan] | None = Non
     _autowidth(ws)
 
     # ---------------------------------------------------------- 월별 추이 (+ 선 그래프)
-    ws = wb.create_sheet("월별 추이")
-    _header(ws, 1, ["개월", "날짜", "보유 자금", "월 지출", "월 수입", "순 자본", "목표", "목표 대비"])
+    ws = wb.create_sheet(tr("월별 추이"))
+    _header(ws, 1, [tr("개월"), tr("날짜"), tr("보유 자금"), tr("월 지출"), tr("월 수입"),
+                    tr("순 자본"), tr("목표"), tr("목표 대비")])
     n = max(plan.months, 36)
     for m in range(0, n + 1):
         r = m + 2
@@ -278,9 +312,9 @@ def export_plan(plan: Plan, path: str | Path, scenarios: list[Plan] | None = Non
         ws.cell(row=r, column=8, value=plan.net_at(m) - plan.target).number_format = WON
     _autowidth(ws)
     chart = LineChart()
-    chart.title = "월별 순 자본 추이"
-    chart.y_axis.title = "원"
-    chart.x_axis.title = "개월"
+    chart.title = tr("월별 순 자본 추이")
+    chart.y_axis.title = unit()
+    chart.x_axis.title = tr("개월")
     chart.height, chart.width = 9, 22
     chart.add_data(Reference(ws, min_col=6, min_row=1, max_row=n + 2), titles_from_data=True)
     chart.add_data(Reference(ws, min_col=7, min_row=1, max_row=n + 2), titles_from_data=True)
@@ -288,12 +322,13 @@ def export_plan(plan: Plan, path: str | Path, scenarios: list[Plan] | None = Non
     ws.add_chart(chart, "J2")
 
     # ---------------------------------------------------------- 비중 (+ 원형 그래프)
-    ws = wb.create_sheet("비중")
+    ws = wb.create_sheet(tr("비중"))
     comp = composition(plan)
     row = 1
     for group, entries in comp.items():
         total = sum(v for _, v in entries)
-        _header(ws, row, [group, "금액", "비중"])
+        group = tr(group)          # '보유 자금' 등 — composition() 의 열쇠는 그대로, 보일 때만 옮긴다
+        _header(ws, row, [group, tr("금액"), tr("비중")])
         start = row + 1
         for i, (name, v) in enumerate(entries):
             r = start + i
@@ -303,7 +338,7 @@ def export_plan(plan: Plan, path: str | Path, scenarios: list[Plan] | None = Non
         end = start + max(0, len(entries) - 1)
         if entries:
             pie = PieChart()
-            pie.title = f"{group} 비중"
+            pie.title = tr("{group} 비중").format(group=group)
             pie.height, pie.width = 7.5, 11
             pie.add_data(Reference(ws, min_col=2, min_row=start, max_row=end))
             pie.set_categories(Reference(ws, min_col=1, min_row=start, max_row=end))
@@ -313,18 +348,19 @@ def export_plan(plan: Plan, path: str | Path, scenarios: list[Plan] | None = Non
 
     # ---------------------------------------------------------- 시나리오 비교 (+ 선 그래프)
     if scenarios and len(scenarios) >= 2:
-        ws = wb.create_sheet("시나리오 비교")
+        ws = wb.create_sheet(tr("시나리오 비교"))
         n = max([plan.months, 36] + [p.months for p in scenarios])
-        _header(ws, 1, ["개월"] + [p.name or f"시나리오 {i + 1}" for i, p in enumerate(scenarios)])
+        _header(ws, 1, [tr("개월")] + [p.name or tr("시나리오 {n}").format(n=i + 1)
+                                       for i, p in enumerate(scenarios)])
         for m in range(0, n + 1):
             ws.cell(row=m + 2, column=1, value=m)
             for c, p in enumerate(scenarios, start=2):
                 ws.cell(row=m + 2, column=c, value=p.net_at(m)).number_format = WON
         _autowidth(ws)
         chart = LineChart()
-        chart.title = "시나리오별 순 자본 추이"
-        chart.y_axis.title = "원"
-        chart.x_axis.title = "개월"
+        chart.title = tr("시나리오별 순 자본 추이")
+        chart.y_axis.title = unit()
+        chart.x_axis.title = tr("개월")
         chart.height, chart.width = 9, 22
         for c in range(2, 2 + len(scenarios)):
             chart.add_data(Reference(ws, min_col=c, min_row=1, max_row=n + 2), titles_from_data=True)

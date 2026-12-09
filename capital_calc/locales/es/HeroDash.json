@@ -1,0 +1,22 @@
+{
+  "자산 추이": "Evolución",
+  "기간 요약": "Resumen del periodo",
+  "지출 현황": "Gastos",
+  "%1개월 후 예상 순 자본": "Capital neto previsto en %1 meses",
+  "목표 +%1 초과": "Meta superada en +%1",
+  "목표까지 %1": "Faltan %1 para la meta",
+  "%1개월간 수입 +%2 · 필요 자금 -%3 반영": "Incluye ingresos de %1 meses +%2 · fondos necesarios -%3",
+  "목표 달성률": "Progreso de la meta",
+  "만기 적금 포함 시 %1%": "%1% con ahorros al vencimiento",
+  "%1개월 동안": "En %1 meses",
+  "%1개월 수입": "Ingresos de %1 meses",
+  "%1개월 필요 자금": "Fondos necesarios de %1 meses",
+  "일시 수입": "Ingreso puntual",
+  "일시 지출": "Gasto puntual",
+  "%1개월 후 보유 자금": "Fondos en %1 meses",
+  "적금 적립 · 예금 이자 · 대출 원금이 더해져 %1%2": "Aportes de ahorro · intereses de depósitos · principal de préstamos suman %1%2",
+  "%1개월 후 순 자본": "Capital neto en %1 meses",
+  "지금 돈으로 (물가 %1%)": "En dinero de hoy (inflación %1%)",
+  "목표 %1 는 %2개월 뒤 지금 돈 %3 만큼입니다.": "La meta de %1 dentro de %2 meses equivale a %3 de hoy.",
+  "분류별 비중": "Peso por categoría"
+}

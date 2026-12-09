@@ -115,9 +115,9 @@ Popup {
 
         ColumnLayout {
             spacing: 14
-            Text { text: "고정 항목 삭제"; color: Theme.text; font.pixelSize: 17; font.bold: true }
+            Text { text: qsTr("고정 항목 삭제"); color: Theme.text; font.pixelSize: 17; font.bold: true }
             Text {
-                text: "'" + removeFixedDialog.label + "' 을 더 이상 자동으로 적지 않습니다."
+                text: qsTr("'%1' 을 더 이상 자동으로 적지 않습니다.").arg(removeFixedDialog.label)
                 color: Theme.textDim; font.pixelSize: 14
                 wrapMode: Text.Wrap; Layout.maximumWidth: 360
             }
@@ -125,20 +125,20 @@ Popup {
                 id: purgeBox
                 objectName: "purgeFixedEntries"
                 visible: removeFixedDialog.made > 0
-                text: "이미 적어 둔 내역 " + removeFixedDialog.made + "건도 함께 지우기"
+                text: qsTr("이미 적어 둔 내역 %1건도 함께 지우기").arg(removeFixedDialog.made)
             }
             Text {
                 visible: removeFixedDialog.made > 0 && !purgeBox.checked
-                text: "그냥 지우면 지금까지 적힌 내역은 실제로 쓴 돈이므로 그대로 남습니다."
+                text: qsTr("그냥 지우면 지금까지 적힌 내역은 실제로 쓴 돈이므로 그대로 남습니다.")
                 color: Theme.textDim; font.pixelSize: 11
                 wrapMode: Text.Wrap; Layout.maximumWidth: 360
             }
             RowLayout {
                 Layout.alignment: Qt.AlignRight
                 spacing: 8
-                Button { text: "취소"; flat: true; onClicked: removeFixedDialog.close() }
+                Button { text: qsTr("취소"); flat: true; onClicked: removeFixedDialog.close() }
                 Button {
-                    text: "삭제"; highlighted: true
+                    text: qsTr("삭제"); highlighted: true
                     Material.accent: Theme.red
                     onClicked: {
                         backend.removeFixed(removeFixedDialog.rid, purgeBox.checked)
@@ -152,10 +152,9 @@ Popup {
     contentItem: ColumnLayout {
         spacing: 12
 
-        Text { text: "고정 지출·수입"; color: Theme.text; font.pixelSize: 18; font.bold: true }
+        Text { text: qsTr("고정 지출·수입"); color: Theme.text; font.pixelSize: 18; font.bold: true }
         Text {
-            text: "월세·통신비·급여처럼 달마다 똑같이 오가는 돈입니다. 한 번 적어 두면 "
-                  + "달이 바뀔 때마다 가계부에 저절로 적힙니다 (앱을 열 때 밀린 달까지 한꺼번에)."
+            text: qsTr("월세·통신비·급여처럼 달마다 똑같이 오가는 돈입니다. 한 번 적어 두면 달이 바뀔 때마다 가계부에 저절로 적힙니다 (앱을 열 때 밀린 달까지 한꺼번에).")
             color: Theme.textDim; font.pixelSize: 12
             wrapMode: Text.Wrap; Layout.fillWidth: true
         }
@@ -166,22 +165,22 @@ Popup {
             visible: backend.fixedTotals.count > 0
             spacing: 12
             Text {
-                text: "한 달 " + backend.fixedTotals.count + "건"
+                text: qsTr("한 달 %1건").arg(backend.fixedTotals.count)
                 color: Theme.textDim; font.pixelSize: 12
             }
             Item { Layout.fillWidth: true }
             Text {
                 visible: backend.fixedTotals.income > 0
-                text: "+" + backend.won(backend.fixedTotals.income)
+                text: "+" + backend.won(backend.fixedTotals.income, backend.uiRev)
                 color: Theme.green; font.pixelSize: 13
             }
             Text {
                 visible: backend.fixedTotals.cost > 0
-                text: "-" + backend.won(backend.fixedTotals.cost)
+                text: "-" + backend.won(backend.fixedTotals.cost, backend.uiRev)
                 color: Theme.red; font.pixelSize: 13
             }
             Text {
-                text: (backend.fixedTotals.net >= 0 ? "+" : "") + backend.won(backend.fixedTotals.net)
+                text: (backend.fixedTotals.net >= 0 ? "+" : "") + backend.won(backend.fixedTotals.net, backend.uiRev)
                 color: backend.fixedTotals.net >= 0 ? Theme.green : Theme.red
                 font.pixelSize: 14; font.bold: true
             }
@@ -192,8 +191,7 @@ Popup {
         Text {
             visible: backend.fixedCount === 0
             Layout.fillWidth: true
-            text: "아직 고정 항목이 없습니다. 아래 '＋ 고정 항목 추가' 로 만들거나, "
-                  + "가계부 내역의 ⟳ 를 눌러 그 내역을 고정으로 올릴 수 있습니다."
+            text: qsTr("아직 고정 항목이 없습니다. 아래 '＋ 고정 항목 추가' 로 만들거나, 가계부 내역의 ⟳ 를 눌러 그 내역을 고정으로 올릴 수 있습니다.")
             color: Theme.textDim; font.pixelSize: 12; wrapMode: Text.Wrap
         }
 
@@ -245,7 +243,7 @@ Popup {
                                 Text {
                                     id: fixedCat
                                     anchors.centerIn: parent
-                                    text: fixedRow.modelData.category
+                                    text: backend.tr(fixedRow.modelData.category, backend.uiRev)
                                     color: Theme.text; font.pixelSize: 11
                                 }
                             }
@@ -253,16 +251,17 @@ Popup {
                                 Layout.fillWidth: true
                                 spacing: 0
                                 Text {
-                                    text: fixedRow.modelData.label
-                                          + (fixedRow.modelData.active ? "" : "  (쉬는 중)")
+                                    text: fixedRow.modelData.active
+                                          ? fixedRow.modelData.label
+                                          : qsTr("%1  (쉬는 중)").arg(fixedRow.modelData.label)
                                     color: Theme.text; font.pixelSize: 13
                                     elide: Text.ElideRight; Layout.fillWidth: true
                                 }
                                 Text {
-                                    text: "매달 " + fixedRow.modelData.day + "일  ·  "
-                                          + fixedRow.modelData.periodText
+                                    text: qsTr("매달 %1일  ·  %2").arg(fixedRow.modelData.day)
+                                                                     .arg(fixedRow.modelData.periodText)
                                           + (fixedRow.modelData.made > 0
-                                             ? "  ·  적은 내역 " + fixedRow.modelData.made + "건" : "")
+                                             ? qsTr("  ·  적은 내역 %1건").arg(fixedRow.modelData.made) : "")
                                     color: Theme.textDim; font.pixelSize: 10
                                     elide: Text.ElideRight; Layout.fillWidth: true
                                 }
@@ -277,16 +276,16 @@ Popup {
                                 implicitWidth: 30; implicitHeight: 30
                                 ToolTip.visible: hovered; ToolTip.delay: 600
                                 ToolTip.text: fixedRow.modelData.active
-                                              ? "잠시 쉬게 합니다 (지우지는 않습니다)"
-                                              : "다시 돌립니다 (밀린 달도 적습니다)"
+                                              ? qsTr("잠시 쉬게 합니다 (지우지는 않습니다)")
+                                              : qsTr("다시 돌립니다 (밀린 달도 적습니다)")
                                 onClicked: backend.toggleFixed(fixedRow.modelData.rid)
                             }
                             ToolButton {
-                                text: "수정"
+                                text: qsTr("수정")
                                 font.pixelSize: 11
                                 implicitWidth: 44; implicitHeight: 30
                                 ToolTip.visible: hovered; ToolTip.delay: 600
-                                ToolTip.text: "이 고정 항목을 고칩니다"
+                                ToolTip.text: qsTr("이 고정 항목을 고칩니다")
                                 onClicked: dlg.openEdit(fixedRow.modelData)
                             }
                             ToolButton {
@@ -294,7 +293,7 @@ Popup {
                                 implicitWidth: 30; implicitHeight: 30
                                 Material.foreground: Theme.red
                                 ToolTip.visible: hovered; ToolTip.delay: 600
-                                ToolTip.text: "이 고정 항목을 지웁니다"
+                                ToolTip.text: qsTr("이 고정 항목을 지웁니다")
                                 onClicked: removeFixedDialog.ask(fixedRow.modelData)
                             }
                         }
@@ -312,7 +311,7 @@ Popup {
             spacing: 10
 
             Text {
-                text: dlg.editRid === "" ? "새 고정 항목" : "고정 항목 고치기"
+                text: dlg.editRid === "" ? qsTr("새 고정 항목") : qsTr("고정 항목 고치기")
                 color: Theme.text; font.pixelSize: 14; font.bold: true
             }
 
@@ -323,7 +322,7 @@ Popup {
                     id: nameField
                     objectName: "fixedName"
                     Layout.fillWidth: true
-                    placeholderText: "이름 (월세, 통신비 …)"
+                    placeholderText: qsTr("이름 (월세, 통신비 …)")
                 }
                 ComboBox {
                     id: catBox
@@ -332,6 +331,8 @@ Popup {
                     model: backend.ledgerCategories
                     textRole: "value"
                     valueRole: "value"
+                    // 값은 원문 그대로 두고(비교·되돌려 보내는 값), 보이는 글자만 옮긴다
+                    displayText: backend.tr(currentText, backend.uiRev)
                     delegate: CategoryItem { box: catBox }
                     onActivated: dlg.formKind = backend.ledgerKindOf(String(currentValue))
                 }
@@ -344,12 +345,12 @@ Popup {
                     id: amountField
                     objectName: "fixedAmount"
                     Layout.fillWidth: true
-                    placeholderText: "금액"
+                    placeholderText: qsTr("금액")
                     horizontalAlignment: Text.AlignRight
                     inputMethodHints: Qt.ImhDigitsOnly
                     onAccepted: dlg.save()
                 }
-                Text { text: "원  ·  매달"; color: Theme.textDim; font.pixelSize: 12 }
+                Text { text: qsTr("%1  ·  매달").arg(backend.currencyUnit); color: Theme.textDim; font.pixelSize: 12 }
                 SpinBox {
                     id: dayBox
                     objectName: "fixedDay"
@@ -357,13 +358,13 @@ Popup {
                     editable: true
                     Layout.preferredWidth: 130
                 }
-                Text { text: "일"; color: Theme.textDim; font.pixelSize: 12 }
+                Text { text: qsTr("일"); color: Theme.textDim; font.pixelSize: 12 }
             }
 
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
-                Text { text: "기간"; color: Theme.textDim; font.pixelSize: 12 }
+                Text { text: qsTr("기간"); color: Theme.textDim; font.pixelSize: 12 }
                 TextField {
                     id: startField
                     objectName: "fixedStart"
@@ -376,31 +377,38 @@ Popup {
                     id: endField
                     objectName: "fixedEnd"
                     Layout.preferredWidth: 110
-                    placeholderText: "비우면 계속"
+                    placeholderText: qsTr("비우면 계속")
                     maximumLength: 7
                 }
-                Text { text: "결제수단"; color: Theme.textDim; font.pixelSize: 12 }
+                Text { text: qsTr("결제수단"); color: Theme.textDim; font.pixelSize: 12 }
                 ComboBox {
                     id: payBox
                     objectName: "fixedPay"
                     Layout.preferredWidth: 120
                     editable: true
                     model: backend.ledgerPays
+                    // 목록에는 옮긴 이름을 보이되, 고르면 원문이 칸에 들어간다 (저장되는 값)
+                    delegate: ItemDelegate {
+                        required property var modelData
+                        required property int index
+                        width: payBox.width
+                        text: backend.tr(modelData, backend.uiRev)
+                        highlighted: payBox.highlightedIndex === index
+                    }
                     ToolTip.visible: hovered; ToolTip.delay: 600
-                    ToolTip.text: "결제수단 (선택). 적어 주는 내역에 그대로 붙습니다"
+                    ToolTip.text: qsTr("결제수단 (선택). 적어 주는 내역에 그대로 붙습니다")
                 }
                 TextField {
                     id: noteField
                     objectName: "fixedNote"
                     Layout.fillWidth: true
-                    placeholderText: "메모 (없어도 됩니다)"
+                    placeholderText: qsTr("메모 (없어도 됩니다)")
                 }
             }
 
             Text {
                 Layout.fillWidth: true
-                text: "말일을 넘는 날짜는 그 달의 말일로 맞춥니다 (31일 → 2월 28일). "
-                      + "적힌 내역을 지우면 그 달은 다시 적지 않습니다."
+                text: qsTr("말일을 넘는 날짜는 그 달의 말일로 맞춥니다 (31일 → 2월 28일). 적힌 내역을 지우면 그 달은 다시 적지 않습니다.")
                 color: Theme.textDim; font.pixelSize: 11; wrapMode: Text.Wrap
             }
 
@@ -409,12 +417,12 @@ Popup {
                 spacing: 8
                 Item { Layout.fillWidth: true }
                 Button {
-                    text: "취소"; flat: true
+                    text: qsTr("취소"); flat: true
                     onClicked: { dlg.formOpen = false; dlg.editRid = "" }
                 }
                 Button {
                     objectName: "fixedSave"
-                    text: dlg.editRid === "" ? "추가" : "저장"
+                    text: dlg.editRid === "" ? qsTr("추가") : qsTr("저장")
                     highlighted: true
                     onClicked: dlg.save()
                 }
@@ -428,14 +436,14 @@ Popup {
             spacing: 8
             Button {
                 objectName: "fixedAddToggle"
-                text: "＋ 고정 항목 추가"
+                text: qsTr("＋ 고정 항목 추가")
                 flat: true; leftPadding: 10; rightPadding: 10
                 Material.foreground: Theme.accent
                 visible: !dlg.formOpen || dlg.editRid !== ""
                 onClicked: dlg.openNew()
             }
             Item { Layout.fillWidth: true }
-            Button { text: "닫기"; highlighted: true; onClicked: dlg.close() }
+            Button { text: qsTr("닫기"); highlighted: true; onClicked: dlg.close() }
         }
     }
 }

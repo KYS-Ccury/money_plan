@@ -1,0 +1,13 @@
+{
+  "장 이름 바꾸기": "Rename page",
+  "취소": "Cancel",
+  "바꾸기": "Rename",
+  "장 삭제": "Delete page",
+  "클릭: 이 장만 보기  ·  더블클릭: 이름 바꾸기  ·  ✕: 장 삭제(항목은 첫 장으로)": "Click: show this page only  ·  Double-click: rename  ·  ✕: delete page (items move to first page)",
+  "클릭: 이 장만 보기  ·  더블클릭: 이름 바꾸기  (첫 장은 지울 수 없습니다)": "Click: show this page only  ·  Double-click: rename  (first page can't be deleted)",
+  "모든 장의 항목을 함께 봅니다": "Shows items from all pages",
+  "전체": "All",
+  "'%1' 장을 지울까요?\n그 장의 항목 %2개는 '기본' 장으로 옮겨집니다 (지워지지 않습니다).": "Delete page '%1'?\nIts %2 items will move to the first page (they won't be deleted).",
+  "＋ 장": "＋ Page",
+  "새 장을 만듭니다. 항목을 나눠 담아 두는 묶음일 뿐이라 숫자는 바뀌지 않습니다": "Creates a new page. Pages only group items; numbers don't change"
+}

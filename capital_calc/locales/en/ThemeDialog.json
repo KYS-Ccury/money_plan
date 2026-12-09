@@ -1,0 +1,11 @@
+{
+  "바탕색 직접 고르기": "Pick background color",
+  "설정  ·  색": "Settings  ·  Colors",
+  "모드 하나가 바탕·강조·수입·지출 색을 함께 정합니다. 밝은 모드에서는 카드가 바탕보다 희어지고, 어두운 모드에서는 바탕에서 떠오릅니다.": "Each mode sets the background, accent, income and spending colors together. In light modes cards are whiter than the background; in dark modes they lift off it.",
+  "지금 바탕색": "Current background",
+  "  (직접 고른 색)": "  (custom)",
+  "바탕색만 직접 고르기…": "Pick background only…",
+  "고른 모드의 강조·수입·지출 색은 그대로 두고 바탕만 바꿉니다": "Changes only the background, keeping the mode's accent, income and spending colors",
+  "기본 모드로": "Default mode",
+  "되돌리기": "Undo"
+}

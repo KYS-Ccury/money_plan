@@ -1,0 +1,22 @@
+{
+  "자산 추이": "Trajectory",
+  "기간 요약": "Period summary",
+  "지출 현황": "Spending",
+  "%1개월 후 예상 순 자본": "Projected net capital in %1 mo",
+  "목표 +%1 초과": "Goal exceeded by +%1",
+  "목표까지 %1": "%1 to goal",
+  "%1개월간 수입 +%2 · 필요 자금 -%3 반영": "Includes %1-mo income +%2 · required funds -%3",
+  "목표 달성률": "Goal progress",
+  "만기 적금 포함 시 %1%": "%1% incl. maturing savings",
+  "%1개월 동안": "Over %1 months",
+  "%1개월 수입": "%1-mo income",
+  "%1개월 필요 자금": "%1-mo required funds",
+  "일시 수입": "One-time income",
+  "일시 지출": "One-time expense",
+  "%1개월 후 보유 자금": "Funds held in %1 mo",
+  "적금 적립 · 예금 이자 · 대출 원금이 더해져 %1%2": "Savings deposits · deposit interest · loan principal add %1%2",
+  "%1개월 후 순 자본": "Net capital in %1 mo",
+  "지금 돈으로 (물가 %1%)": "In today's money (inflation %1%)",
+  "목표 %1 는 %2개월 뒤 지금 돈 %3 만큼입니다.": "The goal of %1 in %2 months equals %3 in today's money.",
+  "분류별 비중": "Share by category"
+}

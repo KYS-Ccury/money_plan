@@ -20,7 +20,7 @@ Window {
 
     property alias view: inner
 
-    title: "가계부 — 자본금 계산기"
+    title: qsTr("가계부 — 자본금 계산기")
     width: 1000; height: 700
     minimumWidth: 640; minimumHeight: 420
     color: Theme.bg
@@ -54,10 +54,10 @@ Window {
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
-            Text { text: "가계부"; color: Theme.text; font.pixelSize: 17; font.bold: true }
+            Text { text: qsTr("가계부"); color: Theme.text; font.pixelSize: 17; font.bold: true }
             Text {
                 Layout.fillWidth: true
-                text: "같은 자료를 봅니다 — 여기서 고친 것도 본 창에 바로 비칩니다"
+                text: qsTr("같은 자료를 봅니다 — 여기서 고친 것도 본 창에 바로 비칩니다")
                 color: Theme.textDim; font.pixelSize: 11; elide: Text.ElideRight
             }
             Text {
@@ -68,11 +68,11 @@ Window {
             }
             Button {
                 objectName: "ledgerWindowDock"
-                text: "본 창으로"
+                text: qsTr("본 창으로")
                 flat: true; leftPadding: 10; rightPadding: 10
                 onClicked: w.putBack()
                 ToolTip.visible: hovered; ToolTip.delay: 500
-                ToolTip.text: "가계부를 본 창 안으로 다시 넣습니다 (Ctrl+Shift+2). 창을 닫아도 같습니다"
+                ToolTip.text: qsTr("가계부를 본 창 안으로 다시 넣습니다 (Ctrl+Shift+2). 창을 닫아도 같습니다")
             }
         }
 

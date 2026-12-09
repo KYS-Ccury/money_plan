@@ -83,6 +83,8 @@ def main() -> int:
         backend.activeScenario = base
     engine = QQmlApplicationEngine()
     engine.addImportPath(str(QML_DIR.parent))          # 'qml' 디렉터리를 모듈로 import 가능하게
+    # 언어를 바꾸면 qsTr() 로 감싼 글자를 다시 읽는다 (번역기는 Backend 가 단다)
+    backend.languageChanged.connect(engine.retranslate)
     engine.rootContext().setContextProperty("backend", backend)
     engine.load(QUrl.fromLocalFile(str(QML_DIR / "Main.qml")))
     if not engine.rootObjects():

@@ -40,17 +40,19 @@ RowLayout {
         id: removeEntryDialog
         objectName: "removeEntryDialog"
         property int row: -1
-        title: "내역 삭제"
-        okText: "삭제"
+        title: qsTr("내역 삭제")
+        okText: qsTr("삭제")
         onAccepted: backend.removeEntry(row)
     }
 
     // ✕ 를 눌렀을 때. delegate 안에 두면 테스트에서 부를 수 없어 밖으로 꺼냈다.
     function confirmRemove(row, dateText, name, category, amountText) {
         removeEntryDialog.row = row
-        removeEntryDialog.message = dateText + "  "
-            + (name !== "" ? "'" + name + "'" : category)
-            + "  " + amountText + " 내역을 삭제할까요?"
+        // 이름(사용자 글)은 맨 마지막 .arg() 로 넣는다 — 이름 속 '%2' 같은 글자가
+        // 다음 .arg() 에 먹히지 않게. 그래서 틀 안의 번호가 %1 %3 %2 순서다.
+        removeEntryDialog.message = qsTr("%1  %3  %2 내역을 삭제할까요?")
+            .arg(dateText).arg(amountText)
+            .arg(name !== "" ? "'" + name + "'" : backend.tr(category, backend.uiRev))
         removeEntryDialog.open()
     }
 
@@ -63,16 +65,15 @@ RowLayout {
     ConfirmDialog {
         id: removeSelectedDialog
         objectName: "removeSelectedDialog"
-        title: "여러 건 삭제"
-        okText: "삭제"
+        title: qsTr("여러 건 삭제")
+        okText: qsTr("삭제")
         onAccepted: backend.removeSelectedEntries()
     }
 
     function confirmRemoveSelected() {
         var s = backend.selectionSummary
-        removeSelectedDialog.message = "고른 " + s.count + "건을 지웁니다"
-            + "  (합계 " + (s.net >= 0 ? "+" : "") + backend.won(s.net) + ")."
-            + "\n되돌릴 수 있지만, 한 번 더 확인해 주세요."
+        removeSelectedDialog.message = qsTr("고른 %1건을 지웁니다  (합계 %2).\n되돌릴 수 있지만, 한 번 더 확인해 주세요.")
+            .arg(s.count).arg((s.net >= 0 ? "+" : "") + backend.won(s.net, backend.uiRev))
         removeSelectedDialog.open()
     }
 
@@ -90,8 +91,8 @@ RowLayout {
 
     ConfirmDialog {
         id: clearLedgerDialog
-        title: "가계부 비우기"
-        message: "기록한 내역을 모두 지웁니다. 되돌릴 수 없습니다."
+        title: qsTr("가계부 비우기")
+        message: qsTr("기록한 내역을 모두 지웁니다. 되돌릴 수 없습니다.")
         onAccepted: backend.clearLedger()
     }
 
@@ -99,10 +100,11 @@ RowLayout {
     Card {
         Layout.fillWidth: true
         Layout.fillHeight: true
-        title: "가계부 내역  ·  " + backend.ledgerPeriodText
-               + (backend.ledgerFiltered
-                  ? "  (" + backend.ledgerFilteredSummary.count + " / " + backend.ledgerSummary.count + "건)"
-                  : "  (" + backend.ledgerSummary.count + "건)")
+        title: backend.ledgerFiltered
+               ? qsTr("가계부 내역  ·  %1  (%2 / %3건)").arg(backend.ledgerPeriodText)
+                     .arg(backend.ledgerFilteredSummary.count).arg(backend.ledgerSummary.count)
+               : qsTr("가계부 내역  ·  %1  (%2건)").arg(backend.ledgerPeriodText)
+                     .arg(backend.ledgerSummary.count)
 
         ColumnLayout {
             anchors.fill: parent
@@ -161,7 +163,7 @@ RowLayout {
                         TapHandler { onTapped: backend.ledgerMonth = index }
                         Text {
                             anchors.centerIn: parent
-                            text: index === 0 ? "전체" : index
+                            text: index === 0 ? qsTr("전체") : index
                             color: parent.on ? Theme.text : (parent.empty ? Theme.textDim : Theme.text)
                             opacity: parent.empty ? 0.45 : 1
                             font.pixelSize: 12
@@ -178,21 +180,21 @@ RowLayout {
                 Layout.alignment: Qt.AlignRight
                 spacing: 8
                 Button {
-                    text: "고정"; flat: true; leftPadding: 10; rightPadding: 10
+                    text: qsTr("고정"); flat: true; leftPadding: 10; rightPadding: 10
                     Material.foreground: backend.fixedCount > 0 ? Theme.accent : Theme.textDim
                     onClicked: fixedDialog.open()
                     ToolTip.visible: hovered; ToolTip.delay: 500
-                    ToolTip.text: "월세·통신비처럼 달마다 똑같이 오가는 돈을 저절로 적습니다"
+                    ToolTip.text: qsTr("월세·통신비처럼 달마다 똑같이 오가는 돈을 저절로 적습니다")
                 }
                 Button {
-                    text: "예산"; flat: true; leftPadding: 10; rightPadding: 10
+                    text: qsTr("예산"); flat: true; leftPadding: 10; rightPadding: 10
                     Material.foreground: backend.hasBudgets ? Theme.accent : Theme.textDim
                     onClicked: budgetDialog.open()
                     ToolTip.visible: hovered; ToolTip.delay: 500
-                    ToolTip.text: "분류마다 한 달에 얼마까지 쓸지 정합니다"
+                    ToolTip.text: qsTr("분류마다 한 달에 얼마까지 쓸지 정합니다")
                 }
                 Repeater {
-                    model: [{ k: "list", t: "목록" }, { k: "calendar", t: "달력" }]
+                    model: [{ k: "list", t: qsTr("목록") }, { k: "calendar", t: qsTr("달력") }]
                     delegate: Rectangle {
                         required property var modelData
                         readonly property bool on: view.viewMode === modelData.k
@@ -211,9 +213,9 @@ RowLayout {
                         }
                         ToolTip.visible: viewHover.hovered
                         ToolTip.text: modelData.k === "calendar"
-                                      ? (backend.ledgerMonth > 0 ? "달력으로 보기 (하루를 누르면 그 날만)"
-                                                                 : "먼저 달을 고르세요")
-                                      : "내역 목록으로 보기"
+                                      ? (backend.ledgerMonth > 0 ? qsTr("달력으로 보기 (하루를 누르면 그 날만)")
+                                                                 : qsTr("먼저 달을 고르세요"))
+                                      : qsTr("내역 목록으로 보기")
                         HoverHandler { id: viewHover }
                         Text {
                             anchors.centerIn: parent
@@ -225,30 +227,30 @@ RowLayout {
                 }
                 Button {
                     objectName: "importButton"
-                    text: "파일에서"; flat: true; leftPadding: 10; rightPadding: 10
+                    text: qsTr("파일에서"); flat: true; leftPadding: 10; rightPadding: 10
                     Material.foreground: Theme.accent
                     onClicked: importDialog.start()
                     ToolTip.visible: hovered; ToolTip.delay: 500
-                    ToolTip.text: "CSV · 엑셀 · 메모장에 있는 내역을 읽어 옵니다"
+                    ToolTip.text: qsTr("CSV · 엑셀 · 메모장에 있는 내역을 읽어 옵니다")
                 }
                 Button {
-                    text: "계획에서 가져오기"; flat: true; leftPadding: 10; rightPadding: 10
+                    text: qsTr("계획에서 가져오기"); flat: true; leftPadding: 10; rightPadding: 10
                     Material.foreground: Theme.accent
                     enabled: backend.itemCount > 0
                     onClicked: backend.importPlanToLedger()
                     ToolTip.visible: hovered; ToolTip.delay: 500
-                    ToolTip.text: "계획 항목을 한꺼번에 기록합니다 (이름이 겹치는 것은 건너뜁니다)"
+                    ToolTip.text: qsTr("계획 항목을 한꺼번에 기록합니다 (이름이 겹치는 것은 건너뜁니다)")
                 }
                 Button {
-                    text: "지난달 복사"; flat: true; leftPadding: 10; rightPadding: 10
+                    text: qsTr("지난달 복사"); flat: true; leftPadding: 10; rightPadding: 10
                     visible: backend.canCopyPreviousMonth
                     onClicked: backend.copyPreviousMonth()
                     ToolTip.visible: hovered; ToolTip.delay: 500
-                    ToolTip.text: "지난달 내역을 이번 달로 복사합니다 (같은 내역은 건너뜀)"
+                    ToolTip.text: qsTr("지난달 내역을 이번 달로 복사합니다 (같은 내역은 건너뜀)")
                 }
-                Button { text: "＋ 내역 추가"; highlighted: true; onClicked: entryDialog.openForAdd(view.defaultDate()) }
+                Button { text: qsTr("＋ 내역 추가"); highlighted: true; onClicked: entryDialog.openForAdd(view.defaultDate()) }
                 Button {
-                    text: "비우기"; flat: true; leftPadding: 10; rightPadding: 10
+                    text: qsTr("비우기"); flat: true; leftPadding: 10; rightPadding: 10
                     Material.foreground: Theme.red
                     enabled: backend.ledgerYears.length > 0
                     onClicked: clearLedgerDialog.open()
@@ -266,13 +268,13 @@ RowLayout {
                     id: searchField
                     objectName: "ledgerSearch"
                     Layout.preferredWidth: 180
-                    placeholderText: "검색 (내용·분류·메모)"
+                    placeholderText: qsTr("검색 (내용·분류·메모)")
                     text: backend.ledgerQuery
                     onTextEdited: backend.ledgerQuery = text
                 }
 
                 Repeater {
-                    model: [{ k: "", t: "전체" }, { k: "income", t: "수입" }, { k: "cost", t: "지출" }]
+                    model: [{ k: "", t: qsTr("전체") }, { k: "income", t: qsTr("수입") }, { k: "cost", t: qsTr("지출") }]
                     delegate: Rectangle {
                         required property var modelData
                         readonly property bool on: backend.ledgerKindFilter === modelData.k
@@ -294,6 +296,15 @@ RowLayout {
                     objectName: "ledgerCategoryFilter"
                     Layout.preferredWidth: 150
                     model: backend.ledgerUsedCategories
+                    // 목록은 원문 그대로(맨 앞 '전체' 포함) 두고 되돌려 보내며, 보이는 글자만 옮긴다
+                    displayText: backend.tr(currentText, backend.uiRev)
+                    delegate: ItemDelegate {
+                        required property var modelData
+                        required property int index
+                        width: catFilter.width
+                        text: backend.tr(modelData, backend.uiRev)
+                        highlighted: catFilter.highlightedIndex === index
+                    }
                     onActivated: backend.ledgerCategoryFilter = String(currentValue)
                     Connections {
                         target: backend
@@ -311,7 +322,15 @@ RowLayout {
                     Layout.preferredWidth: 140
                     visible: backend.ledgerUsedPays.length > 1
                     model: backend.ledgerUsedPays
-                    displayText: backend.ledgerPayFilter === "" ? "결제수단" : backend.ledgerPayFilter
+                    displayText: backend.ledgerPayFilter === "" ? qsTr("결제수단")
+                                                                : backend.tr(backend.ledgerPayFilter, backend.uiRev)
+                    delegate: ItemDelegate {
+                        required property var modelData
+                        required property int index
+                        width: payFilter.width
+                        text: backend.tr(modelData, backend.uiRev)
+                        highlighted: payFilter.highlightedIndex === index
+                    }
                     onActivated: backend.ledgerPayFilter = String(currentValue)
                     Connections {
                         target: backend
@@ -324,7 +343,7 @@ RowLayout {
                 }
 
                 Button {
-                    text: "거르기 해제"; flat: true; leftPadding: 8; rightPadding: 8
+                    text: qsTr("거르기 해제"); flat: true; leftPadding: 8; rightPadding: 8
                     visible: backend.ledgerFiltered
                     Material.foreground: Theme.yellow
                     onClicked: {
@@ -340,8 +359,8 @@ RowLayout {
 
                 Text {
                     visible: backend.ledgerFiltered
-                    text: "걸러진 합계  " + (backend.ledgerFilteredSummary.net >= 0 ? "+" : "")
-                          + backend.won(backend.ledgerFilteredSummary.net)
+                    text: qsTr("걸러진 합계  %1").arg((backend.ledgerFilteredSummary.net >= 0 ? "+" : "")
+                          + backend.won(backend.ledgerFilteredSummary.net, backend.uiRev))
                     color: backend.ledgerFilteredSummary.net >= 0 ? Theme.green : Theme.red
                     font.pixelSize: 12
                 }
@@ -353,9 +372,9 @@ RowLayout {
                 visible: backend.ledgerYears.length > 0 && !view.calendarOn
                 spacing: 8
 
-                Text { text: "정렬"; color: Theme.textDim; font.pixelSize: 12 }
+                Text { text: qsTr("정렬"); color: Theme.textDim; font.pixelSize: 12 }
                 Repeater {
-                    model: [{ k: "date", t: "날짜" }, { k: "amount", t: "금액" }]
+                    model: [{ k: "date", t: qsTr("날짜") }, { k: "amount", t: qsTr("금액") }]
                     delegate: Rectangle {
                         required property var modelData
                         readonly property bool on: backend.ledgerSort === modelData.k
@@ -365,8 +384,8 @@ RowLayout {
                         border.color: on ? Theme.accent : Theme.cardBorder
                         TapHandler { onTapped: backend.sortLedgerBy(modelData.k) }
                         ToolTip.visible: sortHover.hovered
-                        ToolTip.text: parent.on ? "다시 누르면 반대로 정렬합니다"
-                                                : (modelData.k === "amount" ? "금액이 큰 것부터" : "최근 날짜부터")
+                        ToolTip.text: parent.on ? qsTr("다시 누르면 반대로 정렬합니다")
+                                                : (modelData.k === "amount" ? qsTr("금액이 큰 것부터") : qsTr("최근 날짜부터"))
                         HoverHandler { id: sortHover }
                         Text {
                             anchors.centerIn: parent
@@ -378,12 +397,12 @@ RowLayout {
                 }
 
                 Item { width: 8 }
-                Text { text: "금액"; color: Theme.textDim; font.pixelSize: 12 }
+                Text { text: qsTr("금액"); color: Theme.textDim; font.pixelSize: 12 }
                 TextField {
                     id: minField
                     objectName: "ledgerMinAmount"
                     Layout.preferredWidth: 110
-                    placeholderText: "최소"
+                    placeholderText: qsTr("최소")
                     horizontalAlignment: Text.AlignRight
                     inputMethodHints: Qt.ImhDigitsOnly
                     Timer {
@@ -402,7 +421,7 @@ RowLayout {
                     id: maxField
                     objectName: "ledgerMaxAmount"
                     Layout.preferredWidth: 110
-                    placeholderText: "최대"
+                    placeholderText: qsTr("최대")
                     horizontalAlignment: Text.AlignRight
                     inputMethodHints: Qt.ImhDigitsOnly
                     Timer {
@@ -416,16 +435,17 @@ RowLayout {
                         backend.ledgerMaxAmount = view.moneyOf(maxField.text)
                     }
                 }
-                Text { text: "원"; color: Theme.textDim; font.pixelSize: 12 }
+                Text { text: backend.currencyUnit; color: Theme.textDim; font.pixelSize: 12 }
 
                 Item { Layout.fillWidth: true }
 
                 Text {
                     visible: backend.ledgerMinAmount > 0 || backend.ledgerMaxAmount > 0
                     text: backend.ledgerMinAmount > 0 && backend.ledgerMaxAmount > 0
-                          ? backend.won(backend.ledgerMinAmount) + " ~ " + backend.won(backend.ledgerMaxAmount) + " 만"
-                          : (backend.ledgerMinAmount > 0 ? backend.won(backend.ledgerMinAmount) + " 이상만"
-                                                         : backend.won(backend.ledgerMaxAmount) + " 이하만")
+                          ? qsTr("%1 ~ %2 만").arg(backend.won(backend.ledgerMinAmount, backend.uiRev))
+                                              .arg(backend.won(backend.ledgerMaxAmount, backend.uiRev))
+                          : (backend.ledgerMinAmount > 0 ? qsTr("%1 이상만").arg(backend.won(backend.ledgerMinAmount, backend.uiRev))
+                                                         : qsTr("%1 이하만").arg(backend.won(backend.ledgerMaxAmount, backend.uiRev)))
                     color: Theme.yellow; font.pixelSize: 11
                 }
             }
@@ -438,16 +458,16 @@ RowLayout {
                 visible: backend.ledgerDay !== "" && !view.calendarOn
                 spacing: 8
                 Text {
-                    text: backend.ledgerPeriodText + " 하루만 보는 중"
+                    text: qsTr("%1 하루만 보는 중").arg(backend.ledgerPeriodText)
                     color: Theme.accent; font.pixelSize: 12
                 }
                 Item { Layout.fillWidth: true }
                 Button {
-                    text: "달력으로"; flat: true; leftPadding: 10; rightPadding: 10
+                    text: qsTr("달력으로"); flat: true; leftPadding: 10; rightPadding: 10
                     onClicked: view.viewMode = "calendar"
                 }
                 Button {
-                    text: "그 달 전체"; flat: true; leftPadding: 10; rightPadding: 10
+                    text: qsTr("그 달 전체"); flat: true; leftPadding: 10; rightPadding: 10
                     onClicked: backend.showLedgerDay(backend.ledgerDay)   // 같은 날을 다시 = 해제
                 }
             }
@@ -469,12 +489,12 @@ RowLayout {
                     spacing: 8
 
                     Text {
-                        text: backend.selectedCount + "건 선택"
+                        text: qsTr("%1건 선택").arg(backend.selectedCount)
                         color: Theme.text; font.pixelSize: 13; font.bold: true
                     }
                     Text {
-                        text: "합계 " + (backend.selectionSummary.net >= 0 ? "+" : "")
-                              + backend.won(backend.selectionSummary.net)
+                        text: qsTr("합계 %1").arg((backend.selectionSummary.net >= 0 ? "+" : "")
+                              + backend.won(backend.selectionSummary.net, backend.uiRev))
                         color: backend.selectionSummary.net >= 0 ? Theme.green : Theme.red
                         font.pixelSize: 12
                     }
@@ -482,11 +502,11 @@ RowLayout {
 
                     Button {
                         objectName: "selectVisibleButton"
-                        text: "모두"
+                        text: qsTr("모두")
                         flat: true; leftPadding: 10; rightPadding: 10
                         onClicked: backend.selectVisibleEntries()
                         ToolTip.visible: hovered; ToolTip.delay: 500
-                        ToolTip.text: "지금 보이는 줄을 모두 고릅니다 (다 골랐으면 모두 풉니다)"
+                        ToolTip.text: qsTr("지금 보이는 줄을 모두 고릅니다 (다 골랐으면 모두 풉니다)")
                     }
                     ComboBox {
                         id: bulkPayBox
@@ -494,10 +514,18 @@ RowLayout {
                         Layout.preferredWidth: 140
                         // 여기서는 고르기만 한다 (새 이름은 내역 팝업에서 적으면 목록에 들어온다)
                         model: ["지정 안 함"].concat(backend.ledgerPays)
-                        displayText: "결제수단 바꾸기"
+                        displayText: qsTr("결제수단 바꾸기")
+                        // '지정 안 함' 은 백엔드가 알아보는 값이라 원문으로 보내고, 보일 때만 옮긴다
+                        delegate: ItemDelegate {
+                            required property var modelData
+                            required property int index
+                            width: bulkPayBox.width
+                            text: backend.tr(modelData, backend.uiRev)
+                            highlighted: bulkPayBox.highlightedIndex === index
+                        }
                         onActivated: view.applyBulkPay(currentValue)
                         ToolTip.visible: hovered; ToolTip.delay: 500
-                        ToolTip.text: "고른 줄의 결제수단을 한꺼번에 바꿉니다 (직접 적어도 됩니다)"
+                        ToolTip.text: qsTr("고른 줄의 결제수단을 한꺼번에 바꿉니다 (직접 적어도 됩니다)")
                     }
                     ComboBox {
                         id: bulkCatBox
@@ -507,20 +535,20 @@ RowLayout {
                         textRole: "value"
                         valueRole: "value"
                         delegate: CategoryItem { box: bulkCatBox }
-                        displayText: "분류 바꾸기"
+                        displayText: qsTr("분류 바꾸기")
                         onActivated: view.applyBulkCategory(bulkCatBox.currentValue)
                         ToolTip.visible: hovered; ToolTip.delay: 500
-                        ToolTip.text: "고른 줄의 분류를 한꺼번에 바꿉니다"
+                        ToolTip.text: qsTr("고른 줄의 분류를 한꺼번에 바꿉니다")
                     }
                     Button {
                         objectName: "removeSelectedButton"
-                        text: "삭제"
+                        text: qsTr("삭제")
                         flat: true; leftPadding: 10; rightPadding: 10
                         Material.foreground: Theme.red
                         onClicked: view.confirmRemoveSelected()
                     }
                     Button {
-                        text: "해제"; flat: true; leftPadding: 10; rightPadding: 10
+                        text: qsTr("해제"); flat: true; leftPadding: 10; rightPadding: 10
                         onClicked: backend.clearSelection()
                     }
                 }
@@ -538,15 +566,15 @@ RowLayout {
                 Item { Layout.fillHeight: true }
                 Text {
                     Layout.alignment: Qt.AlignHCenter
-                    text: backend.ledgerFiltered ? "조건에 맞는 내역이 없습니다"
-                        : backend.ledgerYears.length === 0 ? "아직 기록이 없습니다"
-                        : backend.ledgerPeriodText + " 기록이 없습니다"
+                    text: backend.ledgerFiltered ? qsTr("조건에 맞는 내역이 없습니다")
+                        : backend.ledgerYears.length === 0 ? qsTr("아직 기록이 없습니다")
+                        : qsTr("%1 기록이 없습니다").arg(backend.ledgerPeriodText)
                     color: Theme.textDim; font.pixelSize: 14
                 }
                 Text {
                     Layout.alignment: Qt.AlignHCenter
-                    text: backend.ledgerFiltered ? "검색어나 분류를 바꾸거나 '거르기 해제' 를 누르세요."
-                                                 : "＋ 내역 추가 로 쓴 돈과 번 돈을 적어 두면 월별·연도별로 합산됩니다."
+                    text: backend.ledgerFiltered ? qsTr("검색어나 분류를 바꾸거나 '거르기 해제' 를 누르세요.")
+                                                 : qsTr("＋ 내역 추가 로 쓴 돈과 번 돈을 적어 두면 월별·연도별로 합산됩니다.")
                     color: Theme.textDim; font.pixelSize: 12
                 }
                 Item { Layout.fillHeight: true }
@@ -565,7 +593,8 @@ RowLayout {
                     Layout.fillWidth: true
                     spacing: 4
                     Repeater {
-                        model: ["일", "월", "화", "수", "목", "금", "토"]
+                        // 한 문자열로 옮긴다 — '월' 하나만 두면 표 머리의 '월'(달)과 열쇠가 겹친다
+                        model: qsTr("일 월 화 수 목 금 토").split(" ")
                         delegate: Text {
                             required property string modelData
                             required property int index
@@ -629,7 +658,7 @@ RowLayout {
                                     visible: dayCell.modelData.income > 0
                                     Layout.fillWidth: true
                                     horizontalAlignment: Text.AlignRight
-                                    text: "+" + backend.won(dayCell.modelData.income)
+                                    text: "+" + backend.won(dayCell.modelData.income, backend.uiRev)
                                     color: Theme.green; font.pixelSize: 10
                                     elide: Text.ElideRight
                                 }
@@ -637,7 +666,7 @@ RowLayout {
                                     visible: dayCell.modelData.cost > 0
                                     Layout.fillWidth: true
                                     horizontalAlignment: Text.AlignRight
-                                    text: "-" + backend.won(dayCell.modelData.cost)
+                                    text: "-" + backend.won(dayCell.modelData.cost, backend.uiRev)
                                     color: Theme.red; font.pixelSize: 10
                                     elide: Text.ElideRight
                                 }
@@ -648,7 +677,7 @@ RowLayout {
 
                 Text {
                     Layout.fillWidth: true
-                    text: "날짜를 누르면 그 날 내역만 봅니다  ·  두 번 누르면 그 날짜로 내역을 적습니다"
+                    text: qsTr("날짜를 누르면 그 날 내역만 봅니다  ·  두 번 누르면 그 날짜로 내역을 적습니다")
                     color: Theme.textDim; font.pixelSize: 11
                 }
                 Item { Layout.fillHeight: true }    // 남는 자리는 아래로 흘린다
@@ -683,7 +712,7 @@ RowLayout {
                         Text { text: info.label; color: Theme.textDim; font.pixelSize: 11; font.bold: true }
                         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.cardBorder }
                         Text {
-                            text: (info.net >= 0 ? "+" : "") + backend.won(info.net)
+                            text: (info.net >= 0 ? "+" : "") + backend.won(info.net, backend.uiRev)
                             color: info.net >= 0 ? Theme.green : Theme.red
                             font.pixelSize: 11
                         }
@@ -760,7 +789,7 @@ RowLayout {
                             color: Theme.accentSoft
                             implicitWidth: catText.implicitWidth + 16
                             implicitHeight: 22
-                            Text { id: catText; anchors.centerIn: parent; text: entryRow.category; color: Theme.text; font.pixelSize: 11 }
+                            Text { id: catText; anchors.centerIn: parent; text: backend.tr(entryRow.category, backend.uiRev); color: Theme.text; font.pixelSize: 11 }
                         }
                         // 고정 항목이 저절로 적어 준 줄
                         Rectangle {
@@ -773,25 +802,25 @@ RowLayout {
                             Text {
                                 id: fixedTag
                                 anchors.centerIn: parent
-                                text: "고정"; color: Theme.accent; font.pixelSize: 10
+                                text: qsTr("고정"); color: Theme.accent; font.pixelSize: 10
                             }
                             HoverHandler { id: tagHover }
                             ToolTip.visible: tagHover.hovered
-                            ToolTip.text: "고정 항목이 저절로 적은 내역입니다"
+                            ToolTip.text: qsTr("고정 항목이 저절로 적은 내역입니다")
                         }
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 0
                             Text {
-                                text: entryRow.name !== "" ? entryRow.name : entryRow.category
+                                text: entryRow.name !== "" ? entryRow.name : backend.tr(entryRow.category, backend.uiRev)
                                 color: Theme.text; font.pixelSize: 13; elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
                             Text {
                                 visible: entryRow.note !== "" || entryRow.pay !== ""
                                 text: entryRow.pay !== ""
-                                      ? (entryRow.note !== "" ? entryRow.pay + "  ·  " + entryRow.note
-                                                              : entryRow.pay)
+                                      ? (entryRow.note !== "" ? backend.tr(entryRow.pay, backend.uiRev) + "  ·  " + entryRow.note
+                                                              : backend.tr(entryRow.pay, backend.uiRev))
                                       : entryRow.note
                                 color: Theme.textDim; font.pixelSize: 10; elide: Text.ElideRight
                                 Layout.fillWidth: true
@@ -807,14 +836,14 @@ RowLayout {
                             visible: entryRow.rule === ""
                             Material.foreground: Theme.accent
                             ToolTip.visible: hovered; ToolTip.delay: 700
-                            ToolTip.text: "이 내역을 고정 항목으로 올립니다 (다음 달부터 저절로)"
+                            ToolTip.text: qsTr("이 내역을 고정 항목으로 올립니다 (다음 달부터 저절로)")
                             onClicked: view.makeFixed(entryRow.sourceRow)
                         }
                         ToolButton {
                             text: "✕"; implicitWidth: 28; implicitHeight: 28
                             Material.foreground: Theme.red
                             ToolTip.visible: hovered; ToolTip.delay: 700
-                            ToolTip.text: "이 내역을 삭제합니다"
+                            ToolTip.text: qsTr("이 내역을 삭제합니다")
                             onClicked: view.confirmRemove(entryRow.sourceRow, entryRow.dateText,
                                                          entryRow.name, entryRow.category,
                                                          entryRow.amountText)
@@ -825,7 +854,7 @@ RowLayout {
 
             Text {
                 visible: !view.calendarOn
-                text: "행 더블클릭: 수정  ·  왼쪽 네모칸: 여러 건 고르기  ·  ⟳: 고정 항목으로  ·  ✕: 삭제"
+                text: qsTr("행 더블클릭: 수정  ·  왼쪽 네모칸: 여러 건 고르기  ·  ⟳: 고정 항목으로  ·  ✕: 삭제")
                 color: Theme.textDim; font.pixelSize: 11
             }
         }
@@ -841,16 +870,16 @@ RowLayout {
         Card {
             Layout.fillWidth: true
             Layout.preferredHeight: ledgerSumCol.implicitHeight + Theme.pad * 2 + 30
-            title: backend.ledgerPeriodText + " 집계"
+            title: qsTr("%1 집계").arg(backend.ledgerPeriodText)
             ColumnLayout {
                 id: ledgerSumCol
                 anchors.fill: parent
                 spacing: 6
-                StatRow { label: "수입"; value: backend.ledgerSummary.income; prefix: "+"; valueColor: Theme.green }
-                StatRow { label: "지출"; value: backend.ledgerSummary.cost; prefix: "-"; valueColor: Theme.red }
+                StatRow { label: qsTr("수입"); value: backend.ledgerSummary.income; prefix: "+"; valueColor: Theme.green }
+                StatRow { label: qsTr("지출"); value: backend.ledgerSummary.cost; prefix: "-"; valueColor: Theme.red }
                 Rectangle { Layout.fillWidth: true; height: 1; color: Theme.cardBorder; Layout.topMargin: 4; Layout.bottomMargin: 4 }
                 StatRow {
-                    label: "남은 돈"; value: backend.ledgerSummary.net; emphasis: true
+                    label: qsTr("남은 돈"); value: backend.ledgerSummary.net; emphasis: true
                     valueColor: backend.ledgerSummary.net >= 0 ? Theme.green : Theme.red
                 }
 
@@ -866,13 +895,13 @@ RowLayout {
                         Layout.topMargin: 4
                         spacing: 8
                         Text {
-                            text: backend.ledgerPrev.label + " 대비 지출"
+                            text: qsTr("%1 대비 지출").arg(backend.ledgerPrev.label)
                             color: Theme.textDim; font.pixelSize: 12
                             Layout.fillWidth: true
                         }
                         Text {
                             text: (backend.ledgerPrev.costDiff >= 0 ? "+" : "-")
-                                  + backend.won(Math.abs(backend.ledgerPrev.costDiff))
+                                  + backend.won(Math.abs(backend.ledgerPrev.costDiff), backend.uiRev)
                                   + (backend.ledgerPrev.cost > 0
                                      ? "  (" + (backend.ledgerPrev.costPct >= 0 ? "+" : "")
                                        + backend.ledgerPrev.costPct.toFixed(0) + "%)" : "")
@@ -885,13 +914,13 @@ RowLayout {
                         Layout.fillWidth: true
                         spacing: 8
                         Text {
-                            text: backend.ledgerPrev.label + " 대비 수입"
+                            text: qsTr("%1 대비 수입").arg(backend.ledgerPrev.label)
                             color: Theme.textDim; font.pixelSize: 12
                             Layout.fillWidth: true
                         }
                         Text {
                             text: (backend.ledgerPrev.incomeDiff >= 0 ? "+" : "-")
-                                  + backend.won(Math.abs(backend.ledgerPrev.incomeDiff))
+                                  + backend.won(Math.abs(backend.ledgerPrev.incomeDiff), backend.uiRev)
                                   + (backend.ledgerPrev.income > 0
                                      ? "  (" + (backend.ledgerPrev.incomePct >= 0 ? "+" : "")
                                        + backend.ledgerPrev.incomePct.toFixed(0) + "%)" : "")
@@ -911,7 +940,8 @@ RowLayout {
             Layout.fillWidth: true
             Layout.preferredHeight: budgetCol.implicitHeight + Theme.pad * 2 + 30
             visible: backend.ledgerYears.length > 0
-            title: "분류별 예산" + (backend.budgetMonths > 1 ? "  ·  " + backend.budgetMonths + "개월분" : "")
+            title: backend.budgetMonths > 1 ? qsTr("분류별 예산  ·  %1개월분").arg(backend.budgetMonths)
+                                            : qsTr("분류별 예산")
 
             ColumnLayout {
                 id: budgetCol
@@ -924,11 +954,11 @@ RowLayout {
                     visible: !backend.hasBudgets
                     spacing: 6
                     Text {
-                        text: "분류마다 한 달 한도를 정하면 얼마나 썼는지 막대로 보입니다."
+                        text: qsTr("분류마다 한 달 한도를 정하면 얼마나 썼는지 막대로 보입니다.")
                         color: Theme.textDim; font.pixelSize: 12
                         wrapMode: Text.Wrap; Layout.fillWidth: true; Layout.preferredWidth: 1
                     }
-                    Button { text: "예산 정하기"; highlighted: true; onClicked: budgetDialog.open() }
+                    Button { text: qsTr("예산 정하기"); highlighted: true; onClicked: budgetDialog.open() }
                 }
 
                 // 합계
@@ -940,10 +970,10 @@ RowLayout {
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 8
-                        Text { text: "합계"; color: Theme.text; font.pixelSize: 13; font.bold: true }
+                        Text { text: qsTr("합계"); color: Theme.text; font.pixelSize: 13; font.bold: true }
                         Item { Layout.fillWidth: true }
                         Text {
-                            text: backend.won(budgetCard.totals.spent) + " / " + backend.won(budgetCard.totals.limit)
+                            text: backend.won(budgetCard.totals.spent, backend.uiRev) + " / " + backend.won(budgetCard.totals.limit, backend.uiRev)
                             color: budgetCard.totals.over ? Theme.red : Theme.text
                             font.pixelSize: 13; font.bold: true
                         }
@@ -962,8 +992,8 @@ RowLayout {
                     }
                     Text {
                         text: budgetCard.totals.over
-                              ? backend.won(-budgetCard.totals.left) + " 넘었습니다"
-                              : backend.won(budgetCard.totals.left) + " 남았습니다"
+                              ? qsTr("%1 넘었습니다").arg(backend.won(-budgetCard.totals.left, backend.uiRev))
+                              : qsTr("%1 남았습니다").arg(backend.won(budgetCard.totals.left, backend.uiRev))
                         color: budgetCard.totals.over ? Theme.red : Theme.textDim
                         font.pixelSize: 11
                     }
@@ -984,14 +1014,14 @@ RowLayout {
                             Layout.fillWidth: true
                             spacing: 6
                             Text {
-                                text: modelData.category
+                                text: backend.tr(modelData.category, backend.uiRev)
                                 color: Theme.text; font.pixelSize: 12
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
                             Text {
-                                text: noLimit ? backend.won(modelData.spent) + "  (예산 없음)"
-                                              : backend.won(modelData.spent) + " / " + backend.won(modelData.limit)
+                                text: noLimit ? qsTr("%1  (예산 없음)").arg(backend.won(modelData.spent, backend.uiRev))
+                                              : backend.won(modelData.spent, backend.uiRev) + " / " + backend.won(modelData.limit, backend.uiRev)
                                 color: modelData.over ? Theme.red : (noLimit ? Theme.textDim : Theme.text)
                                 font.pixelSize: 11
                             }
@@ -1014,7 +1044,7 @@ RowLayout {
 
                 Text {
                     visible: backend.hasBudgets && budgetCard.rows.length === 0
-                    text: backend.ledgerPeriodText + " 에는 지출 기록이 없습니다."
+                    text: qsTr("%1 에는 지출 기록이 없습니다.").arg(backend.ledgerPeriodText)
                     color: Theme.textDim; font.pixelSize: 11
                 }
             }
@@ -1031,7 +1061,7 @@ RowLayout {
             Layout.fillWidth: true
             Layout.preferredHeight: pva.has ? pvaCol.implicitHeight + Theme.pad * 2 + 30 : 0
             visible: pva.has
-            title: "계획 대비  ·  " + (pva.scenario || "")
+            title: qsTr("계획 대비  ·  %1").arg(pva.scenario || "")
 
             ColumnLayout {
                 id: pvaCol
@@ -1043,7 +1073,7 @@ RowLayout {
                     Layout.fillWidth: true
                     spacing: 6
                     Repeater {
-                        model: [{ k: "total", t: "총액" }, { k: "cat", t: "분류별" }]
+                        model: [{ k: "total", t: qsTr("총액") }, { k: "cat", t: qsTr("분류별") }]
                         delegate: Rectangle {
                             required property var modelData
                             readonly property bool on: pvaCard.by === modelData.k
@@ -1081,24 +1111,24 @@ RowLayout {
                                 opacity: modelData.inPlan ? 1 : 0.4
                             }
                             Text {
-                                text: modelData.category
+                                text: backend.tr(modelData.category, backend.uiRev)
                                 color: modelData.inPlan ? Theme.text : Theme.textDim
                                 font.pixelSize: 12
                                 Layout.preferredWidth: 78; elide: Text.ElideRight
                             }
                             Text {
-                                text: modelData.inPlan ? backend.won(modelData.plan) : "계획 없음"
+                                text: modelData.inPlan ? backend.won(modelData.plan, backend.uiRev) : qsTr("계획 없음")
                                 color: Theme.textDim; font.pixelSize: 11
                                 Layout.fillWidth: true; horizontalAlignment: Text.AlignRight
                             }
                             Text {
-                                text: backend.won(modelData.actual)
+                                text: backend.won(modelData.actual, backend.uiRev)
                                 color: Theme.text; font.pixelSize: 11
                                 Layout.fillWidth: true; horizontalAlignment: Text.AlignRight
                             }
                             Text {
                                 // 지출은 적을수록, 수입은 많을수록 초록
-                                text: (modelData.diff >= 0 ? "+" : "-") + backend.won(Math.abs(modelData.diff))
+                                text: (modelData.diff >= 0 ? "+" : "-") + backend.won(Math.abs(modelData.diff), backend.uiRev)
                                 color: (modelData.kind === "income" ? modelData.diff >= 0 : modelData.diff <= 0)
                                        ? Theme.green : Theme.red
                                 font.pixelSize: 11
@@ -1109,19 +1139,18 @@ RowLayout {
                     Text {
                         visible: pvaCard.byCat.length === 0
                         Layout.fillWidth: true
-                        text: "견줄 분류가 없습니다."
+                        text: qsTr("견줄 분류가 없습니다.")
                         color: Theme.textDim; font.pixelSize: 11
                     }
                     Text {
                         visible: pvaCard.byCat.length > 7
-                        text: "그 밖에 " + (pvaCard.byCat.length - 7) + "개 분류가 더 있습니다"
+                        text: qsTr("그 밖에 %1개 분류가 더 있습니다").arg(pvaCard.byCat.length - 7)
                         color: Theme.textDim; font.pixelSize: 10
                     }
                     Text {
                         Layout.fillWidth: true
                         Layout.topMargin: 2
-                        text: "계획 항목은 '가계부 분류' 로 묶습니다. 항목 팝업에서 바꿀 수 있고, "
-                              + "흐린 줄은 계획에 없던 분류입니다."
+                        text: qsTr("계획 항목은 '가계부 분류' 로 묶습니다. 항목 팝업에서 바꿀 수 있고, 흐린 줄은 계획에 없던 분류입니다.")
                         color: Theme.textDim; font.pixelSize: 10; wrapMode: Text.Wrap
                     }
                 }
@@ -1132,9 +1161,9 @@ RowLayout {
                     visible: pvaCard.by === "total"
                     spacing: 6
                     Text { text: ""; Layout.preferredWidth: 52 }
-                    Text { text: "계획"; color: Theme.textDim; font.pixelSize: 11; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
-                    Text { text: "실제"; color: Theme.textDim; font.pixelSize: 11; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
-                    Text { text: "차이"; color: Theme.textDim; font.pixelSize: 11; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
+                    Text { text: qsTr("계획"); color: Theme.textDim; font.pixelSize: 11; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
+                    Text { text: qsTr("실제"); color: Theme.textDim; font.pixelSize: 11; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
+                    Text { text: qsTr("차이"); color: Theme.textDim; font.pixelSize: 11; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
                 }
                 Rectangle {
                     Layout.fillWidth: true; height: 1; color: Theme.cardBorder
@@ -1143,13 +1172,14 @@ RowLayout {
 
                 Repeater {
                     model: pvaCard.by !== "total" ? [] : [
-                        { label: "수입", plan: pvaCard.pva.planIn,  act: pvaCard.pva.actIn,  diff: pvaCard.pva.inDiff,  good: 1 },
-                        { label: "지출", plan: pvaCard.pva.planOut, act: pvaCard.pva.actOut, diff: pvaCard.pva.outDiff, good: -1 },
-                        { label: "남은 돈", plan: pvaCard.pva.planNet, act: pvaCard.pva.actNet, diff: pvaCard.pva.netDiff, good: 1 }
+                        { label: qsTr("수입"), plan: pvaCard.pva.planIn,  act: pvaCard.pva.actIn,  diff: pvaCard.pva.inDiff,  good: 1 },
+                        { label: qsTr("지출"), plan: pvaCard.pva.planOut, act: pvaCard.pva.actOut, diff: pvaCard.pva.outDiff, good: -1 },
+                        { label: qsTr("남은 돈"), plan: pvaCard.pva.planNet, act: pvaCard.pva.actNet, diff: pvaCard.pva.netDiff, good: 1, last: true }
                     ]
                     delegate: RowLayout {
                         required property var modelData
-                        readonly property bool last: modelData.label === "남은 돈"
+                        // 보이는 이름(옮겨질 수 있다)이 아니라 표시로 가린다
+                        readonly property bool last: modelData.last === true
                         Layout.fillWidth: true
                         Layout.topMargin: last ? 4 : 0
                         spacing: 6
@@ -1161,18 +1191,18 @@ RowLayout {
                             Layout.preferredWidth: 52
                         }
                         Text {
-                            text: backend.won(modelData.plan)
+                            text: backend.won(modelData.plan, backend.uiRev)
                             color: Theme.textDim; font.pixelSize: 11
                             Layout.fillWidth: true; horizontalAlignment: Text.AlignRight
                         }
                         Text {
-                            text: backend.won(modelData.act)
+                            text: backend.won(modelData.act, backend.uiRev)
                             color: Theme.text; font.pixelSize: last ? 13 : 12; font.bold: last
                             Layout.fillWidth: true; horizontalAlignment: Text.AlignRight
                         }
                         Text {
                             // 수입·남은 돈은 많을수록, 지출은 적을수록 초록
-                            text: (modelData.diff >= 0 ? "+" : "-") + backend.won(Math.abs(modelData.diff))
+                            text: (modelData.diff >= 0 ? "+" : "-") + backend.won(Math.abs(modelData.diff), backend.uiRev)
                             color: modelData.diff * modelData.good >= 0 ? Theme.green : Theme.red
                             font.pixelSize: last ? 13 : 12; font.bold: last
                             Layout.fillWidth: true; horizontalAlignment: Text.AlignRight
@@ -1182,18 +1212,19 @@ RowLayout {
 
                 Rectangle { Layout.fillWidth: true; height: 1; color: Theme.cardBorder; Layout.topMargin: 4 }
                 Text {
-                    text: pvaCard.pva.outPct === 0 ? "계획한 지출과 같습니다"
+                    text: pvaCard.pva.outPct === 0 ? qsTr("계획한 지출과 같습니다")
                         : pvaCard.pva.outDiff < 0
-                          ? "계획보다 " + Math.abs(pvaCard.pva.outPct).toFixed(0) + "% 덜 썼습니다"
-                          : "계획보다 " + pvaCard.pva.outPct.toFixed(0) + "% 더 썼습니다"
+                          ? qsTr("계획보다 %1% 덜 썼습니다").arg(Math.abs(pvaCard.pva.outPct).toFixed(0))
+                          : qsTr("계획보다 %1% 더 썼습니다").arg(pvaCard.pva.outPct.toFixed(0))
                     color: pvaCard.pva.outDiff <= 0 ? Theme.green : Theme.red
                     font.pixelSize: 12
                     Layout.topMargin: 2
                 }
                 Text {
                     visible: pvaCard.by === "total"
-                    text: "분류별로 보려면 위의 '분류별' 을 누르세요."
-                         + (pvaCard.pva.months > 1 ? "  기준일 이후 " + pvaCard.pva.months + "개월분입니다." : "")
+                    text: pvaCard.pva.months > 1
+                          ? qsTr("분류별로 보려면 위의 '분류별' 을 누르세요.  기준일 이후 %1개월분입니다.").arg(pvaCard.pva.months)
+                          : qsTr("분류별로 보려면 위의 '분류별' 을 누르세요.")
                     color: Theme.textDim; font.pixelSize: 10
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true; Layout.preferredWidth: 1
@@ -1204,7 +1235,7 @@ RowLayout {
         Card {
             Layout.fillWidth: true
             Layout.preferredHeight: 392
-            title: backend.ledgerYear !== "" ? backend.ledgerYear + "년 월별" : "월별"
+            title: backend.ledgerYear !== "" ? qsTr("%1년 월별").arg(backend.ledgerYear) : qsTr("월별")
             ColumnLayout {
                 anchors.fill: parent
                 spacing: 2
@@ -1212,10 +1243,10 @@ RowLayout {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 6
-                    Text { text: "월"; color: Theme.textDim; font.pixelSize: 11; Layout.preferredWidth: 28 }
-                    Text { text: "수입"; color: Theme.textDim; font.pixelSize: 11; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
-                    Text { text: "지출"; color: Theme.textDim; font.pixelSize: 11; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
-                    Text { text: "남은 돈"; color: Theme.textDim; font.pixelSize: 11; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
+                    Text { text: qsTr("월"); color: Theme.textDim; font.pixelSize: 11; Layout.preferredWidth: 28 }
+                    Text { text: qsTr("수입"); color: Theme.textDim; font.pixelSize: 11; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
+                    Text { text: qsTr("지출"); color: Theme.textDim; font.pixelSize: 11; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
+                    Text { text: qsTr("남은 돈"); color: Theme.textDim; font.pixelSize: 11; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
                 }
                 Rectangle { Layout.fillWidth: true; height: 1; color: Theme.cardBorder }
 
@@ -1237,17 +1268,17 @@ RowLayout {
                             spacing: 6
                             Text { text: modelData.label; color: Theme.text; font.pixelSize: 11; Layout.preferredWidth: 28 }
                             Text {
-                                text: modelData.income > 0 ? backend.won(modelData.income) : "-"
+                                text: modelData.income > 0 ? backend.won(modelData.income, backend.uiRev) : "-"
                                 color: Theme.green; font.pixelSize: 11
                                 Layout.fillWidth: true; horizontalAlignment: Text.AlignRight
                             }
                             Text {
-                                text: modelData.cost > 0 ? backend.won(modelData.cost) : "-"
+                                text: modelData.cost > 0 ? backend.won(modelData.cost, backend.uiRev) : "-"
                                 color: Theme.red; font.pixelSize: 11
                                 Layout.fillWidth: true; horizontalAlignment: Text.AlignRight
                             }
                             Text {
-                                text: modelData.count === 0 ? "-" : backend.won(modelData.net)
+                                text: modelData.count === 0 ? "-" : backend.won(modelData.net, backend.uiRev)
                                 color: modelData.net >= 0 ? Theme.text : Theme.red
                                 font.pixelSize: 11; font.bold: true
                                 Layout.fillWidth: true; horizontalAlignment: Text.AlignRight
@@ -1265,7 +1296,7 @@ RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 260
-            title: ledgerPie.by === "cat" ? "분류별" : "결제수단별"
+            title: ledgerPie.by === "cat" ? qsTr("분류별") : qsTr("결제수단별")
 
             ColumnLayout {
                 anchors.fill: parent
@@ -1275,7 +1306,7 @@ RowLayout {
                     Layout.fillWidth: true
                     spacing: 6
                     Repeater {
-                        model: [{ k: "cat", t: "분류" }, { k: "pay", t: "결제수단" }]
+                        model: [{ k: "cat", t: qsTr("분류") }, { k: "pay", t: qsTr("결제수단") }]
                         delegate: Rectangle {
                             required property var modelData
                             readonly property bool on: ledgerPie.by === modelData.k
@@ -1294,7 +1325,7 @@ RowLayout {
                     }
                     Item { Layout.fillWidth: true }
                     Repeater {
-                        model: [{ k: "cost", t: "지출" }, { k: "income", t: "수입" }]
+                        model: [{ k: "cost", t: qsTr("지출") }, { k: "income", t: qsTr("수입") }]
                         delegate: Rectangle {
                             required property var modelData
                             readonly property bool on: ledgerPie.kind === modelData.k
@@ -1319,7 +1350,7 @@ RowLayout {
                              ledgerPie.by === "cat" ? backend.ledgerByCategory(ledgerPie.kind)
                                                     : backend.ledgerByPay(ledgerPie.kind))
                     total: ledgerPie.kind === "income" ? backend.ledgerSummary.income : backend.ledgerSummary.cost
-                    centerTitle: ledgerPie.kind === "income" ? "수입" : "지출"
+                    centerTitle: ledgerPie.kind === "income" ? qsTr("수입") : qsTr("지출")
                 }
             }
         }
@@ -1328,7 +1359,7 @@ RowLayout {
             Layout.fillWidth: true
             Layout.preferredHeight: yearCol.implicitHeight + Theme.pad * 2 + 30
             visible: backend.ledgerYearTotals.length > 1
-            title: "연도별"
+            title: qsTr("연도별")
             ColumnLayout {
                 id: yearCol
                 anchors.fill: parent
@@ -1339,19 +1370,19 @@ RowLayout {
                         required property var modelData
                         Layout.fillWidth: true
                         spacing: 8
-                        Text { text: modelData.year + "년"; color: Theme.text; font.pixelSize: 12; Layout.preferredWidth: 60 }
+                        Text { text: qsTr("%1년").arg(modelData.year); color: Theme.text; font.pixelSize: 12; Layout.preferredWidth: 60 }
                         Text {
-                            text: "+" + backend.won(modelData.income)
+                            text: "+" + backend.won(modelData.income, backend.uiRev)
                             color: Theme.green; font.pixelSize: 11
                             Layout.fillWidth: true; horizontalAlignment: Text.AlignRight
                         }
                         Text {
-                            text: "-" + backend.won(modelData.cost)
+                            text: "-" + backend.won(modelData.cost, backend.uiRev)
                             color: Theme.red; font.pixelSize: 11
                             Layout.fillWidth: true; horizontalAlignment: Text.AlignRight
                         }
                         Text {
-                            text: backend.won(modelData.net)
+                            text: backend.won(modelData.net, backend.uiRev)
                             color: modelData.net >= 0 ? Theme.text : Theme.red
                             font.pixelSize: 12; font.bold: true
                             Layout.fillWidth: true; horizontalAlignment: Text.AlignRight

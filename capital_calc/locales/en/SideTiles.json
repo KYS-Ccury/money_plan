@@ -1,0 +1,17 @@
+{
+  "지금 보유 자금": "Funds held now",
+  "외 %1": "+%1 more",
+  "보유 자금 항목이 없습니다": "No holdings",
+  "쓸 수 있는 돈 %1 · 보증금에 묶인 돈 %2": "Spendable %1 · tied up in deposits %2",
+  "월 순수입 (평균)": "Monthly net (avg)",
+  "월 순수입": "Monthly net",
+  "수입 +%1": "Income +%1",
+  "지출 -%1": "Spending -%1",
+  "지금 %1 → %2개월째 %3": "Now %1 → month %2 %3",
+  "기간 뒤에 들어올 돈": "Incoming after period",
+  "%1 (%2개월 뒤)": "%1 (in %2 mo)",
+  "기간이 끝난 뒤 받을 적금·보증금이 없습니다": "No savings or deposits due after the period",
+  "물가": "Inflation",
+  "연 물가 상승률. 넣으면 기간 끝의 돈이 지금 돈으로 얼마인지 보여 줍니다": "Annual inflation rate. Shows what end-of-period money is worth today",
+  "지금 돈으로 %1": "Today's money %1"
+}

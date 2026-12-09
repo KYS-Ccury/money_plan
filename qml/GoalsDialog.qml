@@ -46,11 +46,11 @@ Popup {
     contentItem: ColumnLayout {
         spacing: 12
 
-        Text { text: "중간 목표"; color: Theme.text; font.pixelSize: 18; font.bold: true }
+        Text { text: qsTr("중간 목표"); color: Theme.text; font.pixelSize: 18; font.bold: true }
         Text {
             Layout.fillWidth: true
-            text: "최종 목표(" + backend.won(backend.target) + ") 로 가는 길에 거쳐 갈 지점을 적어 둡니다. "
-                  + "'1차 전세금' · '2차 매수' 처럼요. 그래프에 선이 그어지고, 목표 카드에 언제 닿는지 나옵니다."
+            text: qsTr("최종 목표(%1) 로 가는 길에 거쳐 갈 지점을 적어 둡니다. '1차 전세금' · '2차 매수' 처럼요. 그래프에 선이 그어지고, 목표 카드에 언제 닿는지 나옵니다.")
+                  .arg(backend.won(backend.target, backend.uiRev))
             color: Theme.textDim; font.pixelSize: 12; wrapMode: Text.Wrap
         }
 
@@ -59,7 +59,7 @@ Popup {
         Text {
             visible: backend.goalCount === 0
             Layout.fillWidth: true
-            text: "아직 중간 목표가 없습니다."
+            text: qsTr("아직 중간 목표가 없습니다.")
             color: Theme.textDim; font.pixelSize: 12
         }
 
@@ -80,7 +80,7 @@ Popup {
                         id: nameField
                         Layout.fillWidth: true
                         text: goalRow.modelData.name
-                        placeholderText: "이름 (1차 전세금 …)"
+                        placeholderText: qsTr("이름 (1차 전세금 …)")
                         onEditingFinished: backend.updateGoal(goalRow.modelData.index, text,
                                                               dlg.money(amountField.text))
                     }
@@ -93,14 +93,14 @@ Popup {
                         onEditingFinished: backend.updateGoal(goalRow.modelData.index,
                                                               nameField.text, dlg.money(text))
                     }
-                    Text { text: "원"; color: Theme.textDim; font.pixelSize: 12 }
+                    Text { text: backend.currencyUnit; color: Theme.textDim; font.pixelSize: 12 }
                     ToolButton {
                         text: "✕"
                         implicitWidth: 32
                         Material.foreground: Theme.red
                         onClicked: backend.removeGoal(goalRow.modelData.index)
                         ToolTip.visible: hovered; ToolTip.delay: 600
-                        ToolTip.text: "이 중간 목표를 지웁니다"
+                        ToolTip.text: qsTr("이 중간 목표를 지웁니다")
                     }
                 }
             }
@@ -116,7 +116,7 @@ Popup {
                 id: newName
                 objectName: "newGoalName"
                 Layout.fillWidth: true
-                placeholderText: "새 중간 목표 이름"
+                placeholderText: qsTr("새 중간 목표 이름")
                 onAccepted: dlg.addGoal()
             }
             TextField {
@@ -124,14 +124,14 @@ Popup {
                 objectName: "newGoalAmount"
                 Layout.preferredWidth: 150
                 horizontalAlignment: Text.AlignRight
-                placeholderText: "금액"
+                placeholderText: qsTr("금액")
                 inputMethodHints: Qt.ImhDigitsOnly
                 onAccepted: dlg.addGoal()
             }
-            Text { text: "원"; color: Theme.textDim; font.pixelSize: 12 }
+            Text { text: backend.currencyUnit; color: Theme.textDim; font.pixelSize: 12 }
             Button {
                 objectName: "addGoalButton"
-                text: "추가"
+                text: qsTr("추가")
                 highlighted: true
                 enabled: dlg.money(newAmount.text) > 0
                 onClicked: dlg.addGoal()
@@ -142,10 +142,10 @@ Popup {
             Layout.fillWidth: true
             Text {
                 Layout.fillWidth: true
-                text: "최종 목표 금액은 위쪽 '목표 자본금' 에서 정합니다."
+                text: qsTr("최종 목표 금액은 위쪽 '목표 자본금' 에서 정합니다.")
                 color: Theme.textDim; font.pixelSize: 11
             }
-            Button { text: "닫기"; highlighted: true; onClicked: dlg.close() }
+            Button { text: qsTr("닫기"); highlighted: true; onClicked: dlg.close() }
         }
     }
 }

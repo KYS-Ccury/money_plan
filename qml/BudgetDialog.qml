@@ -36,18 +36,18 @@ Popup {
 
     ConfirmDialog {
         id: clearBudgetDialog
-        title: "예산 지우기"
-        okText: "지우기"
-        message: "정해 둔 예산을 모두 지웁니다."
+        title: qsTr("예산 지우기")
+        okText: qsTr("지우기")
+        message: qsTr("정해 둔 예산을 모두 지웁니다.")
         onAccepted: { backend.clearBudgets(); dlg.reload() }
     }
 
     contentItem: ColumnLayout {
         spacing: 12
 
-        Text { text: "분류별 예산"; color: Theme.text; font.pixelSize: 18; font.bold: true }
+        Text { text: qsTr("분류별 예산"); color: Theme.text; font.pixelSize: 18; font.bold: true }
         Text {
-            text: "한 달에 이 분류로 얼마까지 쓸지 정합니다. 0 이면 예산 없음입니다."
+            text: qsTr("한 달에 이 분류로 얼마까지 쓸지 정합니다. 0 이면 예산 없음입니다.")
             color: Theme.textDim; font.pixelSize: 12
             wrapMode: Text.Wrap; Layout.fillWidth: true
         }
@@ -56,16 +56,16 @@ Popup {
             Layout.fillWidth: true
             spacing: 8
             Button {
-                text: backend.ledgerPeriodText + " 실적으로 채우기"
+                text: qsTr("%1 실적으로 채우기").arg(backend.ledgerPeriodText)
                 flat: true; leftPadding: 10; rightPadding: 10
                 enabled: backend.ledgerSummary.count > 0
                 onClicked: { backend.fillBudgetsFromPeriod(); dlg.reload() }
                 ToolTip.visible: hovered; ToolTip.delay: 500
-                ToolTip.text: "그 기간에 실제로 쓴 금액(월평균)을 예산으로 넣습니다"
+                ToolTip.text: qsTr("그 기간에 실제로 쓴 금액(월평균)을 예산으로 넣습니다")
             }
             Item { Layout.fillWidth: true }
             Button {
-                text: "모두 지우기"; flat: true; leftPadding: 10; rightPadding: 10
+                text: qsTr("모두 지우기"); flat: true; leftPadding: 10; rightPadding: 10
                 Material.foreground: Theme.red
                 enabled: backend.hasBudgets
                 onClicked: clearBudgetDialog.open()
@@ -104,7 +104,7 @@ Popup {
                         spacing: 10
 
                         Text {
-                            text: modelData.category
+                            text: backend.tr(modelData.category, backend.uiRev)
                             color: budgetRow.limit > 0 ? Theme.text : Theme.textDim
                             font.pixelSize: 13
                             Layout.preferredWidth: 110
@@ -140,7 +140,7 @@ Popup {
                                 budgetSlider.value = budgetRow.limit
                             }
                         }
-                        Text { text: "원"; color: Theme.textDim; font.pixelSize: 12 }
+                        Text { text: backend.currencyUnit; color: Theme.textDim; font.pixelSize: 12 }
                     }
                 }
             }
@@ -152,12 +152,12 @@ Popup {
             Layout.fillWidth: true
             spacing: 8
             Text {
-                text: "한 달 예산 합계"
+                text: qsTr("한 달 예산 합계")
                 color: Theme.textDim; font.pixelSize: 13
             }
             Item { Layout.fillWidth: true }
             Text {
-                text: backend.won(backend.ledgerBudgetTotals.limit / Math.max(1, backend.budgetMonths))
+                text: backend.won(backend.ledgerBudgetTotals.limit / Math.max(1, backend.budgetMonths), backend.uiRev)
                 color: Theme.text; font.pixelSize: 15; font.bold: true
             }
 
@@ -166,7 +166,7 @@ Popup {
         RowLayout {
             Layout.fillWidth: true
             Item { Layout.fillWidth: true }
-            Button { text: "닫기"; highlighted: true; onClicked: dlg.close() }
+            Button { text: qsTr("닫기"); highlighted: true; onClicked: dlg.close() }
         }
     }
 }

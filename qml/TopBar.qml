@@ -122,7 +122,7 @@ Rectangle {
                     }
                 }
                 Text {
-                    text: "자본금 계산기"
+                    text: qsTr("자본금 계산기")
                     color: Theme.text
                     font.pixelSize: Theme.szTitle
                     font.bold: true
@@ -135,7 +135,7 @@ Rectangle {
                     visible: bar.width >= 1180
                     ToolTip.visible: verHover.hovered
                     ToolTip.delay: 500
-                    ToolTip.text: "무엇이 바뀌었는지는 CHANGELOG.md 에 적혀 있습니다"
+                    ToolTip.text: qsTr("무엇이 바뀌었는지는 CHANGELOG.md 에 적혀 있습니다")
                     HoverHandler { id: verHover }
                 }
             }
@@ -166,7 +166,7 @@ Rectangle {
                         }
                         Text {
                             text: backend.scenarioNames.length > 0
-                                  ? backend.scenarioNames[backend.activeScenario] : "시나리오"
+                                  ? backend.scenarioNames[backend.activeScenario] : qsTr("시나리오")
                             color: Theme.text
                             font.pixelSize: Theme.szLabel
                             font.bold: true
@@ -179,12 +179,12 @@ Rectangle {
                     TapHandler { onTapped: scenarioMenu.popup() }
                     ToolTip.visible: pillHover.hovered
                     ToolTip.delay: 500
-                    ToolTip.text: "시나리오 고르기 · 이름 바꾸기"
+                    ToolTip.text: qsTr("시나리오 고르기 · 이름 바꾸기")
                 }
                 IconBtn {
                     glyph: "＋"
                     box: 28
-                    tip: "새 시나리오 추가"
+                    tip: qsTr("새 시나리오 추가")
                     onActivated: backend.addScenario("")
                 }
             }
@@ -204,16 +204,16 @@ Rectangle {
                     objectName: "undoButton"
                     glyph: "↶"
                     enabled: backend.canUndo
-                    tip: backend.canUndo ? "되돌리기 (Ctrl+Z)  ·  방금 한 일: " + backend.undoLabel
-                                         : "되돌릴 것이 없습니다"
+                    tip: backend.canUndo ? qsTr("되돌리기 (Ctrl+Z)  ·  방금 한 일: %1").arg(backend.undoLabel)
+                                         : qsTr("되돌릴 것이 없습니다")
                     onActivated: bar.undoRequested()
                 }
                 IconBtn {
                     objectName: "redoButton"
                     glyph: "↷"
                     enabled: backend.canRedo
-                    tip: backend.canRedo ? "다시 실행 (Ctrl+Shift+Z)  ·  " + backend.redoLabel
-                                         : "다시 실행할 것이 없습니다"
+                    tip: backend.canRedo ? qsTr("다시 실행 (Ctrl+Shift+Z)  ·  %1").arg(backend.redoLabel)
+                                         : qsTr("다시 실행할 것이 없습니다")
                     onActivated: bar.redoRequested()
                 }
                 // ── 저장 상태 — 글자로 보이고, 누르면 저장한다 ──
@@ -223,10 +223,10 @@ Rectangle {
                     id: saveChip
                     objectName: "saveButton"
                     // '무엇이 적혀 있나' 는 `text` 로 묻는다 (테스트도 이것을 본다)
-                    readonly property string text: backend.dirty ? "● 저장 안 됨"
+                    readonly property string text: backend.dirty ? qsTr("● 저장 안 됨")
                         : (backend.savedAt !== ""
-                           ? (backend.autosaveOn ? "자동 저장 " : "저장 ") + backend.savedAt
-                           : "저장")
+                           ? (backend.autosaveOn ? qsTr("자동 저장 %1") : qsTr("저장 %1")).arg(backend.savedAt)
+                           : qsTr("저장"))
                     Layout.leftMargin: Theme.padXs
                     implicitHeight: 28
                     implicitWidth: saveLabel.implicitWidth + Theme.padSm * 2
@@ -250,10 +250,11 @@ Rectangle {
                     TapHandler { onTapped: bar.saveRequested() }
                     ToolTip.visible: saveHover.hovered
                     ToolTip.delay: 400
-                    ToolTip.text: "지금 저장 (Ctrl+S)\n" + backend.dataPath + "\n"
+                    // 경로는 `.arg()` 로 넣지 않는다 — 경로에 '%2' 같은 글자가 있으면 어긋난다
+                    ToolTip.text: qsTr("지금 저장 (Ctrl+S)") + "\n" + backend.dataPath + "\n"
                                   + (backend.autosaveOn
-                                     ? "고치고 몇 초 지나면 저절로 저장합니다."
-                                     : "아직 저장한 파일이 없어 자동 저장이 꺼져 있습니다. 한 번 저장하면 켜집니다.")
+                                     ? qsTr("고치고 몇 초 지나면 저절로 저장합니다.")
+                                     : qsTr("아직 저장한 파일이 없어 자동 저장이 꺼져 있습니다. 한 번 저장하면 켜집니다."))
                 }
             }
         }
@@ -277,9 +278,9 @@ Rectangle {
                 spacing: Theme.padXs
 
                 Repeater {
-                    model: [{ m: "plan", t: "계획", g: "▤" },
-                            { m: "ledger", t: "가계부", g: "▦" },
-                            { m: "overview", t: "한눈에", g: "◎" }]
+                    model: [{ m: "plan", t: qsTr("계획"), g: "▤" },
+                            { m: "ledger", t: qsTr("가계부"), g: "▦" },
+                            { m: "overview", t: qsTr("한눈에"), g: "◎" }]
                     delegate: Rectangle {
                         id: nav
                         required property var modelData
@@ -347,10 +348,10 @@ Rectangle {
                                 ToolTip.visible: popHover.hovered
                                 ToolTip.delay: 400
                                 ToolTip.text: nav.modelData.m === "ledger"
-                                              ? (nav.out ? "가계부를 본 창으로 되돌리기 (Ctrl+Shift+2)"
-                                                         : "가계부 따로 띄우기 (Ctrl+Shift+2)")
-                                              : (nav.out ? "항목 목록을 본 창으로 되돌리기 (Ctrl+Shift+1)"
-                                                         : "항목 목록 따로 띄우기 (Ctrl+Shift+1)")
+                                              ? (nav.out ? qsTr("가계부를 본 창으로 되돌리기 (Ctrl+Shift+2)")
+                                                         : qsTr("가계부 따로 띄우기 (Ctrl+Shift+2)"))
+                                              : (nav.out ? qsTr("항목 목록을 본 창으로 되돌리기 (Ctrl+Shift+1)")
+                                                         : qsTr("항목 목록 따로 띄우기 (Ctrl+Shift+1)"))
                             }
                         }
                         HoverHandler { id: navHover }
@@ -377,7 +378,7 @@ Rectangle {
             Text {
                 id: fileLabel
                 anchors.centerIn: parent
-                text: "파일  ▾"
+                text: qsTr("파일") + "  ▾"
                 font.pixelSize: Theme.szLabel
                 font.bold: true
                 color: fileHover.hovered ? Theme.text : Theme.textDim
@@ -386,7 +387,7 @@ Rectangle {
             TapHandler { onTapped: fileMenu.popup() }
             ToolTip.visible: fileHover.hovered
             ToolTip.delay: 400
-            ToolTip.text: "저장 · 불러오기 · 가져오기 · 내보내기"
+            ToolTip.text: qsTr("저장 · 불러오기 · 가져오기 · 내보내기")
         }
         Rectangle {
             objectName: "moreButton"
@@ -407,7 +408,7 @@ Rectangle {
             TapHandler { onTapped: moreMenu.popup() }
             ToolTip.visible: moreHover.hovered
             ToolTip.delay: 400
-            ToolTip.text: "설정 · 예시 데이터 · 전체 삭제"
+            ToolTip.text: qsTr("설정 · 예시 데이터 · 전체 삭제")
         }
     }
 
@@ -425,21 +426,21 @@ Rectangle {
         }
         MenuSeparator {}
         MenuItem {
-            text: "이름 바꾸기…"
+            text: qsTr("이름 바꾸기…")
             onTriggered: bar.renameRequested(backend.activeScenario,
                                              backend.scenarioNames[backend.activeScenario])
         }
         MenuItem {
-            text: "새 시나리오 추가"
+            text: qsTr("새 시나리오 추가")
             onTriggered: backend.addScenario("")
         }
         // 예전 본문의 시나리오 줄에 있던 둘 — 그 줄을 걷어 내며 여기로 옮겼다
         MenuItem {
-            text: "지금 것 복제 (항목까지)"
+            text: qsTr("지금 것 복제 (항목까지)")
             onTriggered: backend.duplicateScenario()
         }
         MenuItem {
-            text: "이 시나리오 삭제…"
+            text: qsTr("이 시나리오 삭제…")
             enabled: backend.scenarioCount > 1
             onTriggered: bar.removeScenarioRequested()
         }
@@ -451,25 +452,25 @@ Rectangle {
     // 부르지 않는다(모호한 단축키).
     Menu {
         id: fileMenu
-        MenuItem { text: "저장  (Ctrl+S)"; onTriggered: bar.saveRequested() }
+        MenuItem { text: qsTr("저장  (Ctrl+S)"); onTriggered: bar.saveRequested() }
         MenuItem {
             objectName: "saveAsButton"
-            text: "다른 이름으로 저장…  (Ctrl+Shift+S)"
+            text: qsTr("다른 이름으로 저장…  (Ctrl+Shift+S)")
             onTriggered: bar.saveAsRequested()
         }
         MenuItem {
             objectName: "openButton"
-            text: "불러오기…  (Ctrl+O)"
+            text: qsTr("불러오기…  (Ctrl+O)")
             onTriggered: bar.openRequested()
         }
         MenuSeparator {}
         MenuItem {
             objectName: "planImportButton"
-            text: bar.mode === "ledger" ? "가계부로 가져오기…  (Ctrl+I)" : "항목 가져오기…  (Ctrl+I)"
+            text: bar.mode === "ledger" ? qsTr("가계부로 가져오기…  (Ctrl+I)") : qsTr("항목 가져오기…  (Ctrl+I)")
             onTriggered: bar.importRequested()
         }
         MenuSeparator {}
-        MenuItem { objectName: "excelButton"; text: "엑셀로 내보내기"; onTriggered: bar.excelRequested() }
+        MenuItem { objectName: "excelButton"; text: qsTr("엑셀로 내보내기"); onTriggered: bar.excelRequested() }
         MenuItem {
             objectName: "pngButton"
             // 그래프가 없는 화면에서는 내놓지 않는다. **`visible` 로 묻지 말 것** —
@@ -477,27 +478,55 @@ Rectangle {
             // 값이라서). 규칙은 이 이름으로 묻는다.
             readonly property bool offered: bar.mode === "plan"
             visible: offered
-            text: "그림(PNG)으로 내보내기"
+            text: qsTr("그림(PNG)으로 내보내기")
             onTriggered: bar.pngRequested()
         }
-        MenuItem { objectName: "pdfButton"; text: "PDF 로 내보내기"; onTriggered: bar.pdfRequested() }
+        MenuItem { objectName: "pdfButton"; text: qsTr("PDF 로 내보내기"); onTriggered: bar.pdfRequested() }
     }
 
     // ── ⋯ 메뉴 (설정 · 예시 데이터 · 전체 삭제) ──
     Menu {
         id: moreMenu
-        MenuItem { objectName: "themeButton"; text: "설정 · 바탕색"; onTriggered: bar.settingsRequested() }
-        MenuItem { text: "예시 데이터 넣기"; onTriggered: bar.sampleRequested() }
+        MenuItem { objectName: "themeButton"; text: qsTr("설정 · 바탕색"); onTriggered: bar.settingsRequested() }
+        // 언어 — 잘못 골라 못 읽는 말이 되어도 찾을 수 있게 영어 'Language' 를 늘 붙인다
+        Menu {
+            objectName: "languageMenu"
+            title: backend.language === "en" ? "Language" : qsTr("언어") + " · Language"
+            Repeater {
+                model: backend.languages
+                delegate: MenuItem {
+                    required property var modelData
+                    text: (backend.language === modelData.code ? "●  " : "○  ") + modelData.name
+                    onTriggered: backend.setLanguage(modelData.code)
+                }
+            }
+        }
+        // 통화 — 숫자는 그대로 두고 표시만 바꾼다 (환율 계산 없음). 계획 파일에 적힌다.
+        Menu {
+            objectName: "currencyMenu"
+            title: qsTr("통화") + "  (" + backend.currency + ")"
+            Repeater {
+                model: backend.currencies
+                delegate: MenuItem {
+                    required property var modelData
+                    text: (backend.currency === modelData.code ? "●  " : "○  ")
+                          + modelData.code + "  " + modelData.symbol
+                    onTriggered: backend.setCurrency(modelData.code)
+                }
+            }
+        }
+        MenuSeparator {}
+        MenuItem { text: qsTr("예시 데이터 넣기"); onTriggered: bar.sampleRequested() }
         // 배포본에 함께 담긴 Qt·파이썬·라이브러리의 라이선스 (LGPL 이 '보이게 알려라' 고 한다)
         MenuItem {
             objectName: "noticesButton"
-            text: "오픈소스 라이선스"
+            text: qsTr("오픈소스 라이선스")
             enabled: backend.noticesUrl !== ""
             onTriggered: Qt.openUrlExternally(backend.noticesUrl)
         }
         MenuSeparator {}
         MenuItem {
-            text: "전체 삭제"
+            text: qsTr("전체 삭제")
             onTriggered: bar.clearRequested()
             Material.foreground: Theme.red
         }

@@ -1,0 +1,18 @@
+{
+  "내역 추가": "Añadir movimiento",
+  "내역 수정": "Editar movimiento",
+  "분류를 직접 만듭니다": "Crear una categoría propia",
+  "직접 만든 이 분류를 지웁니다": "Eliminar esta categoría propia",
+  "새 분류 이름 (12자까지)": "Nombre de categoría (máx. 12)",
+  "수입으로 기록됩니다": "Se registra como ingreso",
+  "지출로 기록됩니다": "Se registra como gasto",
+  "쓴 곳 / 받은 곳 (선택)": "Destinatario / pagador (opcional)",
+  "결제수단 (선택). 목록에 없는 이름도 직접 적을 수 있습니다 — 비우면 '지정 안 함'": "Medio de pago (opcional). Puedes escribir uno que no esté en la lista; vacío = 'Sin indicar'",
+  "메모 (선택)": "Nota (opcional)",
+  "반복": "Repetir",
+  "한 번": "Una vez",
+  "%1달": "%1 meses",
+  "같은 날짜로 %1개월치가 한 번에 들어갑니다 (말일은 그 달 마지막 날로).": "Añade %1 meses de una vez en el mismo día (las fechas de fin de mes usan el último día de cada mes).",
+  "저장하고 계속": "Guardar y seguir",
+  "저장한 뒤 팝업을 열어 둡니다 (날짜·분류 유지)": "Guarda y deja la ventana abierta (mantiene fecha y categoría)"
+}

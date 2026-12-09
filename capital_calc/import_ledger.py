@@ -19,6 +19,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from . import bank_formats
+from .i18n import tr
 from .ledger import (COST, INCOME, LEDGER_CATEGORIES, LEDGER_INCOME_CATEGORIES,
                      LEDGER_PAYS)
 
@@ -139,8 +140,8 @@ def _rows_from_csv(data: bytes) -> tuple[list[list[str]], str]:
                 delim = d
                 break
     rows = [[_clean(c) for c in r] for r in csv.reader(io.StringIO(text), delimiter=delim)]
-    name = {",": "쉼표", "\t": "탭", ";": "세미콜론", "|": "막대"}.get(delim, delim)
-    return [r for r in rows if any(c for c in r)], f"{enc} · {name}로 나뉜 글"
+    name = {",": tr("쉼표"), "\t": tr("탭"), ";": tr("세미콜론"), "|": tr("막대")}.get(delim, delim)
+    return [r for r in rows if any(c for c in r)], f"{enc} · " + tr("{sep}로 나뉜 글").format(sep=name)
 
 
 def _decode(data: bytes) -> tuple[str, str]:
@@ -149,7 +150,7 @@ def _decode(data: bytes) -> tuple[str, str]:
             return data.decode(enc), enc
         except UnicodeDecodeError:
             continue
-    return data.decode("utf-8", errors="replace"), "utf-8(깨진 글자 있음)"
+    return data.decode("utf-8", errors="replace"), tr("utf-8(깨진 글자 있음)")
 
 
 class NeedsPassword(ValueError):
@@ -203,7 +204,7 @@ def _rows_from_xlsx(src) -> tuple[list[list[str]], str]:
     """
     sheets = open_sheets(src)
     name, rows = next(((n, r) for n, r in sheets if r), sheets[0] if sheets else ("", []))
-    return rows, f"엑셀 '{name}' 시트"
+    return rows, tr("엑셀 '{sheet}' 시트").format(sheet=name)
 
 
 # 엑셀 암호 파일·옛 .xls 는 zip 이 아니라 **OLE 통**이다. 이 여덟 글자로 시작한다.
@@ -390,14 +391,14 @@ def _rows_from_xls(path: Path) -> list[list[str]]:
     try:
         import xlrd
     except ImportError:
-        raise ValueError(
+        raise ValueError(tr(
             "옛 엑셀(.xls)을 읽으려면 xlrd 가 있어야 합니다. 터미널에서 "
             "'py -3.12 -m pip install xlrd' 를 한 번 돌려 주시거나, "
-            "엑셀에서 '.xlsx' 로 저장한 뒤 다시 골라 주세요.") from None
+            "엑셀에서 '.xlsx' 로 저장한 뒤 다시 골라 주세요.")) from None
     try:
         book = xlrd.open_workbook(str(path))
     except Exception as e:
-        raise ValueError(f"옛 엑셀(.xls)을 열지 못했습니다: {e}") from None
+        raise ValueError(tr("옛 엑셀(.xls)을 열지 못했습니다: {error}").format(error=e)) from None
     for sheet in book.sheets():
         rows = [[_xls_cell(sheet.cell(r, c), book.datemode) for c in range(sheet.ncols)]
                 for r in range(sheet.nrows)]
@@ -452,9 +453,9 @@ def _decrypt_xlsx(data: bytes, password: str) -> io.BytesIO:
     try:
         import msoffcrypto
     except ImportError:
-        raise ValueError(
+        raise ValueError(tr(
             "암호를 풀려면 msoffcrypto-tool 이 있어야 합니다. 터미널에서 "
-            "'py -3.12 -m pip install msoffcrypto-tool' 을 한 번 돌려 주세요.") from None
+            "'py -3.12 -m pip install msoffcrypto-tool' 을 한 번 돌려 주세요.")) from None
 
     buf = io.BytesIO()
     try:
@@ -467,8 +468,9 @@ def _decrypt_xlsx(data: bytes, password: str) -> io.BytesIO:
         # 파일로 본다 (비번 탓으로 돌리면 사람이 엉뚱한 데서 헤맨다).
         tag = f"{type(e).__name__} {e}".lower()
         if "invalidkey" in tag or "password" in tag or "verify" in tag:
-            raise WrongPassword("비밀번호가 맞지 않습니다. 다시 넣어 보세요.") from None
-        raise ValueError(f"암호를 푸는 데 실패했습니다 ({type(e).__name__}).") from None
+            raise WrongPassword(tr("비밀번호가 맞지 않습니다. 다시 넣어 보세요.")) from None
+        raise ValueError(tr("암호를 푸는 데 실패했습니다 ({error}).").format(
+            error=type(e).__name__)) from None
     buf.seek(0)
     return buf
 
@@ -491,10 +493,10 @@ def xlsx_source(path: str | Path, password: str = ""):
         return p
     data = p.read_bytes()
     if _ole_kind(data) != "encrypted":
-        raise ValueError(
-            "옛 엑셀(.xls) 형식입니다. 엑셀에서 '.xlsx' 나 CSV 로 저장한 뒤 다시 골라 주세요.")
+        raise ValueError(tr(
+            "옛 엑셀(.xls) 형식입니다. 엑셀에서 '.xlsx' 나 CSV 로 저장한 뒤 다시 골라 주세요."))
     if not password:
-        raise NeedsPassword("암호가 걸린 엑셀 파일입니다. 비밀번호를 넣어 주세요.")
+        raise NeedsPassword(tr("암호가 걸린 엑셀 파일입니다. 비밀번호를 넣어 주세요."))
     return _decrypt_xlsx(data, password)
 
 
@@ -509,13 +511,13 @@ def read_table(path: str | Path, password: str = "") -> tuple[list[list[str]], s
     kind = file_kind(p)
 
     if kind == "xls":
-        return _rows_from_xls(p), "옛 엑셀(.xls)"
+        return _rows_from_xls(p), tr("옛 엑셀(.xls)")
     if kind in ("html", "xml"):
         text, enc = _decode(p.read_bytes())
         rows = (_rows_from_html(text) if kind == "html"
                 else _rows_from_spreadsheetml(text))
         if any(any(c for c in row) for row in rows):
-            how = "웹 표(.xls 로 받은 HTML)" if kind == "html" else "엑셀 2003 XML"
+            how = tr("웹 표(.xls 로 받은 HTML)") if kind == "html" else tr("엑셀 2003 XML")
             return rows, f"{how}, {enc}"
         return _rows_from_csv(p.read_bytes())      # 표가 없으면 글로 떨어진다
 
@@ -617,7 +619,8 @@ def rows_from_table(rows: list[list[str]], default_year: int | None = None,
             # (농협 파일은 '고객님이 요청하신 대로 위와 같이…' 로 끝난다). 이것을
             # 까닭으로 세면 멀쩡한 파일마다 '못 읽은 줄 1건' 이 떠서 사람을 놀래킨다.
             if any(cell(row, k) for k in ("amount", "out", "inc")):
-                problems.append(f"{n}번째 줄: 날짜를 못 읽었습니다 ('{cell(row, 'date')[:20]}')")
+                problems.append(tr("{n}번째 줄: 날짜를 못 읽었습니다 ('{text}')").format(
+                    n=n, text=cell(row, 'date')[:20]))
             continue
 
         kind = ""
@@ -636,7 +639,8 @@ def rows_from_table(rows: list[list[str]], default_year: int | None = None,
                 if v < 0:
                     kind = COST
         if not amount:
-            problems.append(f"{n}번째 줄: 금액을 못 읽었습니다 ('{cell(row, 'amount')[:20]}')")
+            problems.append(tr("{n}번째 줄: 금액을 못 읽었습니다 ('{text}')").format(
+                n=n, text=cell(row, 'amount')[:20]))
             continue
 
         category = _clean(cell(row, "category"))
@@ -699,7 +703,8 @@ def rows_from_lines(text: str, default_year: int | None = None) -> tuple[list[di
                 continue
             rest.append(p)
         if not d or not amount:
-            problems.append(f"{n}번째 줄: 날짜나 금액을 못 찾았습니다 ('{line[:28]}')")
+            problems.append(tr("{n}번째 줄: 날짜나 금액을 못 찾았습니다 ('{text}')").format(
+                n=n, text=line[:28]))
             continue
         kind = INCOME if (signed is not None and signed > 0 and "+" in line) else COST
         pay = ""
@@ -728,7 +733,7 @@ def rows_from_lines(text: str, default_year: int | None = None) -> tuple[list[di
 def _how_label(info: dict, how: str) -> str:
     """'토스뱅크 거래내역 양식으로 읽음 (엑셀)' — 어느 양식이 걸렸는지 보여 준다."""
     name = info.get("format") or ""
-    head = f"{name} 양식으로 읽음" if name else "머리글을 찾아 읽음"
+    head = tr("{format} 양식으로 읽음").format(format=name) if name else tr("머리글을 찾아 읽음")
     return f"{head} ({how})"
 
 
@@ -740,7 +745,7 @@ def parse_text(text: str, default_year: int | None = None) -> tuple[list[dict], 
     if got:
         return got, problems, _how_label(info, how)
     got, problems = rows_from_lines(text, default_year)
-    return got, problems, "줄마다 날짜와 금액을 찾아 읽음"
+    return got, problems, tr("줄마다 날짜와 금액을 찾아 읽음")
 
 
 def parse_file(path: str | Path, default_year: int | None = None,
@@ -756,7 +761,7 @@ def parse_file(path: str | Path, default_year: int | None = None,
     if got:
         return got, problems, _how_label(info, how)
     if p.suffix.lower() in (".xlsx", ".xlsm"):
-        return [], problems, f"{how} — 날짜·금액 머리글을 찾지 못했습니다"
+        return [], problems, f"{how} — " + tr("날짜·금액 머리글을 찾지 못했습니다")
     text, _enc = _decode(p.read_bytes())
     got, problems = rows_from_lines(text, default_year)
-    return got, problems, "줄마다 날짜와 금액을 찾아 읽음"
+    return got, problems, tr("줄마다 날짜와 금액을 찾아 읽음")

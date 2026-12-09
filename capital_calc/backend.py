@@ -17,6 +17,7 @@ from pathlib import Path
 from PySide6.QtCore import (
     Property,
     QAbstractListModel,
+    QLocale,
     QModelIndex,
     QObject,
     QSettings,
@@ -28,6 +29,8 @@ from PySide6.QtCore import (
     Slot,
 )
 
+from . import i18n, translator
+from .i18n import tr
 from .export_excel import composition, export_plan
 from .export_pdf import export_summary
 from .import_ledger import NeedsPassword, WrongPassword, parse_file, parse_text
@@ -242,7 +245,7 @@ class ItemListModel(QAbstractListModel):
         if role == self.WarnRole:
             # 지금은 한 가지뿐이지만, 줄에 띄울 경고가 늘면 여기에 모은다
             if it.open_ended_saving():
-                return "만기(종료일)가 없어 납입이 계획 끝까지 계속 월 지출로 잡힙니다"
+                return tr("만기(종료일)가 없어 납입이 계획 끝까지 계속 월 지출로 잡힙니다")
             return ""
         if role == self.SubTextRole:
             if it.date_mode == "once":
@@ -250,36 +253,44 @@ class ItemListModel(QAbstractListModel):
                 if not d:
                     return ""
                 om = it.once_month(self._plan.basis)
-                word = "수입" if it.flow == "income" else "지출"
-                when = f"지난 {word}" if om < 0 else (f"기준일에 {word}" if om == 0 else f"{om}개월 뒤 {word}")
-                head = f"{it.housing_label} · {d.isoformat()[:7]} 입주" if it.is_housing else f"{d.isoformat()[:7]}  ·  {when}"
+                income = it.flow == "income"
+                if om < 0:
+                    when = tr("지난 수입") if income else tr("지난 지출")
+                elif om == 0:
+                    when = tr("기준일에 수입") if income else tr("기준일에 지출")
+                else:
+                    when = (tr("{n}개월 뒤 수입") if income else tr("{n}개월 뒤 지출")).format(n=om)
+                head = (tr("{housing} · {month} 입주").format(housing=tr(it.housing_label), month=d.isoformat()[:7])
+                        if it.is_housing else f"{d.isoformat()[:7]}  ·  {when}")
                 parts = [head]
                 if it.repeats:
                     n = self._plan.months
                     times = it.count_upto(n, self._plan.basis)
-                    cycle = {3: "분기마다", 6: "반년마다", 12: "해마다"}.get(it.every, f"{it.every}개월마다")
-                    tail = f"{cycle} · {n}개월 안에 {times}번"
+                    tail = tr("{cycle} · {n}개월 안에 {times}번").format(
+                        cycle=self._cycle_text(it.every), n=n, times=times)
                     if it.end_date:
-                        tail += f" · {it.end_date[:7]} 까지"
+                        tail += " · " + tr("{month} 까지").format(month=it.end_date[:7])
                     parts.append(tail)
                 rm = it.return_month(self._plan.basis)
                 if rm is not None:
-                    parts.append(f"{it.end_date[:7]} 반환" + (f" ({rm}개월 뒤)" if rm > 0 else ""))
+                    parts.append(tr("{month} 반환").format(month=it.end_date[:7])
+                                 + (" (" + tr("{n}개월 뒤").format(n=rm) + ")" if rm > 0 else ""))
                 if it.as_asset:
-                    parts.append("순 자본에 자산으로 포함")
+                    parts.append(tr("순 자본에 자산으로 포함"))
                 return "  ·  ".join(parts)
             # 이자가 붙는 분류는 단리/복리·세후/세전을 늘 밝힌다 (숫자의 전제이므로)
             interest_note = ""
             if it.category in INTEREST_CATEGORIES and it.rate > 0:
-                interest_note = (("복리" if it.compound else "단리")
-                                 + (f" · 세후 (이자 {INTEREST_TAX}%)" if it.after_tax else " · 세전"))
+                interest_note = ((tr("복리") if it.compound else tr("단리"))
+                                 + (" · " + tr("세후 (이자 {tax}%)").format(tax=INTEREST_TAX)
+                                    if it.after_tax else " · " + tr("세전")))
             if not it.uses_dates:
                 return interest_note          # 예금처럼 기간이 없는 항목
             start = (it.start_date or self._plan.start_date)[:7]
-            end = it.end_date[:7] if it.end_date else "계속"
+            end = it.end_date[:7] if it.end_date else tr("계속")
             parts = [f"{start} ~ {end}"]
             if it.pay_day > 0:
-                parts.append(f"매달 {it.pay_day}일")
+                parts.append(tr("매달 {day}일").format(day=it.pay_day))
             if interest_note:
                 parts.append(interest_note)
             if it.category == Category.SAVING:
@@ -287,46 +298,53 @@ class ItemListModel(QAbstractListModel):
                 n = self._plan.months
                 k = it.saving_months(n, basis)
                 if it.support > 0:
-                    parts.append(f"내 돈 {won(it.amount)} + 지원 {won(it.support)} = 매달 {won(it.saving_deposit())}")
-                parts.append(f"{n}개월 후 {won(it.saving_balance_at(n, basis))} ({k}회 납입)")
+                    parts.append(tr("내 돈 {mine} + 지원 {support} = 매달 {total}").format(
+                        mine=won(it.amount), support=won(it.support), total=won(it.saving_deposit())))
+                parts.append(tr("{n}개월 후 {amount} ({k}회 납입)").format(
+                    n=n, amount=won(it.saving_balance_at(n, basis)), k=k))
                 if it.support > 0 and k > 0:
-                    parts.append(f"받은 지원금 {won(it.support_total_at(n, basis))}")
+                    parts.append(tr("받은 지원금 {amount}").format(amount=won(it.support_total_at(n, basis))))
                 if it.open_ended_saving():
-                    parts.append("⚠ 만기(종료일) 없음 — 계속 납입합니다")
+                    parts.append(tr("⚠ 만기(종료일) 없음 — 계속 납입합니다"))
                 if it.is_locked(basis):
                     mat = it.maturity_month(basis)
-                    parts.append(f"만기까지 묶임 · {mat}개월 뒤 {won(it.saving_balance_at(mat, basis))} 수령")
+                    parts.append(tr("만기까지 묶임 · {n}개월 뒤 {amount} 수령").format(
+                        n=mat, amount=won(it.saving_balance_at(mat, basis))))
                 elif it.locked:
-                    parts.append("묶임 설정했지만 만기(종료일)가 없습니다")
+                    parts.append(tr("묶임 설정했지만 만기(종료일)가 없습니다"))
             if it.category == Category.LOAN:
                 basis = self._plan.basis
-                label = REPAY_METHODS.get(it.repay_method, "")
+                label = tr(REPAY_METHODS.get(it.repay_method, ""))   # 보여 주기만 한다
                 start_m, _end_m = it.active_range(basis)
                 interest = it.interest_at(max(0, start_m), basis)
                 if interest > 0:
-                    parts.append(f"월 이자 {won(interest)}")
+                    parts.append(tr("월 이자 {amount}").format(amount=won(interest)))
                 if it.repay_method == "rate" and it.monthly_repay_amount() > 0:
                     n = it.months_to_payoff(basis)
-                    parts.append(f"월 {it.monthly_repay_rate:g}% 상환 {won(it.monthly_repay_amount())}" + (f" · {n}개월 완납" if n else ""))
+                    parts.append(tr("월 {rate}% 상환 {amount}").format(
+                        rate=f"{it.monthly_repay_rate:g}", amount=won(it.monthly_repay_amount()))
+                        + (" · " + tr("{n}개월 완납").format(n=n) if n else ""))
                 elif it.repay_method in TERM_METHODS:
                     n = it.term_months(basis)
                     if n:
                         start_m, _ = it.active_range(basis)
-                        parts.append(f"{label} {n}개월 · 첫 달 {won(it.payment_at(start_m, basis))}")
+                        parts.append(tr("{method} {n}개월 · 첫 달 {amount}").format(
+                            method=label, n=n, amount=won(it.payment_at(start_m, basis))))
                     else:
-                        parts.append(f"{label} · 종료일(만기) 필요")
+                        parts.append(label + " · " + tr("종료일(만기) 필요"))
                 else:
                     parts.append(label)
             if it.repayments:
-                parts.append(f"중도상환 {len(it.repayments)}건 {won(it.total_repaid())}")
+                parts.append(tr("중도상환 {count}건 {amount}").format(
+                    count=len(it.repayments), amount=won(it.total_repaid())))
             if it.growth:
-                parts.append(f"해마다 {it.growth:g}% 인상")
+                parts.append(tr("해마다 {rate}% 인상").format(rate=f"{it.growth:g}"))
             return "  ·  ".join(parts)
         if role in (self.MonthlyTextRole, self.MonthlyKindRole):
             basis = self._plan.basis
             if it.uses_dates and not it.is_active(0, basis):
                 start_m, _end_m = it.active_range(basis)
-                text = f"{start_m}개월 뒤 시작" if start_m > 0 else "종료됨"
+                text = tr("{n}개월 뒤 시작").format(n=start_m) if start_m > 0 else tr("종료됨")
                 return text if role == self.MonthlyTextRole else "capital"
             net = it.monthly_net(basis)
             if it.category == Category.LOAN and it.include_principal and it.regular_repay_at(0, basis) > 0:
@@ -341,7 +359,7 @@ class ItemListModel(QAbstractListModel):
             elif it.once_income() > 0:
                 kind, text = "income", self._once_text(it, basis, "+" + won(it.once_income()))
             else:
-                kind, text = "capital", "자본"
+                kind, text = "capital", tr("자본")
             return text if role == self.MonthlyTextRole else kind
         return None
 
@@ -360,11 +378,17 @@ class ItemListModel(QAbstractListModel):
     def _once_text(self, it: Item, basis, money: str) -> str:
         """일시 지출·수입의 '월 환산' 칸 글. 되풀이면 몇 달마다인지 보여 준다."""
         if it.repeats:
-            cycle = {3: "분기마다", 6: "반년마다", 12: "해마다"}.get(it.every, f"{it.every}개월마다")
-            return f"{cycle} {money}"
+            return f"{self._cycle_text(it.every)} {money}"
         om = it.once_month(basis)
-        prefix = f"{om}개월 뒤 " if om > 0 else ""
-        return prefix + "일시 " + money
+        if om > 0:
+            return tr("{n}개월 뒤 일시 {amount}").format(n=om, amount=money)
+        return tr("일시 {amount}").format(amount=money)
+
+    @staticmethod
+    def _cycle_text(every: int) -> str:
+        """되풀이 주기 글 ('분기마다', '3개월마다' …)."""
+        word = {3: "분기마다", 6: "반년마다", 12: "해마다"}.get(every)
+        return tr(word) if word else tr("{n}개월마다").format(n=every)
 
     def refresh_all(self) -> None:
         """기준일이 바뀌면 표시 문자열이 전부 달라지므로 전체 갱신."""
@@ -604,6 +628,22 @@ class GroupedItems(QSortFilterProxyModel):
 
 
 
+# 가계부 화면에 보이는 달·요일 이름. 원문이 곧 번역표의 열쇠다 (한국어는 그대로)
+_MONTH_SHORT = ("1월", "2월", "3월", "4월", "5월", "6월",
+                "7월", "8월", "9월", "10월", "11월", "12월")
+_WEEKDAY_PAREN = ("(월)", "(화)", "(수)", "(목)", "(금)", "(토)", "(일)")
+
+
+def _month_short(m: int) -> str:
+    """그래프 눈금용 달 이름 ('3월' · 'Mar')."""
+    return tr(_MONTH_SHORT[m - 1]) if 1 <= m <= 12 else f"{m}월"
+
+
+def _day_text(d: date) -> str:
+    """'3월 5일' — 가계부 줄·날짜 구분줄에 쓴다."""
+    return tr("{m}월 {d}일").format(m=d.month, d=d.day)
+
+
 class LedgerModel(QAbstractListModel):
     """가계부 내역을 기간으로 걸러서 보여주는 리스트 모델 (최신 날짜가 위)."""
 
@@ -668,8 +708,7 @@ class LedgerModel(QAbstractListModel):
         if role == self.DateRole:
             return e.date
         if role == self.DateTextRole:
-            d = e.day
-            return f"{d.month}월 {d.day}일"
+            return _day_text(e.day)
         if role == self.CategoryRole:
             return e.category
         if role == self.NameRole:
@@ -801,9 +840,21 @@ class Backend(QObject):
     loaded = Signal(str)       # 불러오기 완료 (경로)
     failed = Signal(str)       # 실패 메시지
     ledgerRecorded = Signal(str)   # 계획 → 가계부 기록 성공 (어느 달 며칠에 얼마를)
+    languageChanged = Signal()     # 화면 언어 변경 (main.py 가 engine.retranslate 에 잇는다)
+    currencyChanged = Signal()     # 통화 변경
+    uiRevChanged = Signal()        # 언어·통화가 바뀌어 돈·말 표시를 다시 그려야 함
 
     def __init__(self, plan: Plan | Workspace | None = None, parent: QObject | None = None):
         super().__init__(parent)
+        # 화면 언어: 환경변수 CAPITAL_LANG > 창 설정 ini > 시스템 언어.
+        # **데이터를 읽기 전에** 정한다 — 새 계획의 기본 통화가 언어를 따른다.
+        self._ui_rev = 0
+        st = QSettings(str(_window_file()), QSettings.Format.IniFormat)
+        i18n.set_language(i18n.pick_language(
+            os.environ.get("CAPITAL_LANG"),
+            str(st.value("appearance/language", "") or ""),
+            QLocale.system().name()))
+        translator.install()
         # 이 실행에서 실제로 불러왔거나 저장한 파일에만 자동 저장한다.
         # (파일이 있다는 것만으로 쓰기 시작하면, 다른 목적으로 Backend 를 만든
         #  코드가 남의 파일을 덮어쓸 수 있다.)
@@ -821,6 +872,7 @@ class Backend(QObject):
         else:
             self._ws = self._load_or_sample()
         self._plan = self._ws.plan
+        self._sync_currency(emit=False)
         # 저장된 파일·예시의 기간도 상한을 지나게 한다 (손으로 고친 json 포함)
         self._plan.months = capped_months(self._plan.months)
         self._items = ItemListModel(self._plan, self)
@@ -887,7 +939,7 @@ class Backend(QObject):
         applied = self._apply_fixed()
         if applied:
             self._ledger_model.refresh()
-            self._set_status(f"고정 항목으로 내역 {applied}건을 적었습니다.")
+            self._set_status(tr("고정 항목으로 내역 {n}건을 적었습니다.").format(n=applied))
 
     def _load_or_sample(self) -> Workspace:
         if DATA_FILE.exists():
@@ -902,6 +954,98 @@ class Backend(QObject):
     def _emit_summary(self, *_args) -> None:
         self._summary_changed()
         self.itemsChanged.emit()
+
+    # ---- 언어·통화 ----
+    def _sync_currency(self, emit: bool = True) -> None:
+        """작업 공간이 바뀐 뒤(시작·불러오기·되돌리기) 그 파일의 통화를 쓴다.
+
+        통화가 비어 있으면(예시·새 계획) 지금 언어의 기본 통화로 채운다 —
+        채워 두어야 저장했다가 다시 열어도 같은 돈으로 읽힌다.
+        """
+        if self._ws.currency not in i18n.CURRENCY_CODES:
+            self._ws.currency = i18n.default_currency()
+        if i18n.set_currency(self._ws.currency) and emit:
+            self.currencyChanged.emit()
+            self._refresh_texts()
+
+    def _refresh_texts(self) -> None:
+        """언어·통화가 바뀌었다. 파이썬이 만들어 주던 글자(돈·분류 이름)를 다시 읽게 한다.
+
+        QML 의 qsTr 은 engine.retranslate() 가 고치지만, `backend.won(x)` 처럼
+        파이썬이 만든 글자는 인자가 그대로면 다시 부르지 않는다. 그래서
+        `backend.won(x, backend.uiRev)` 로 uiRev 를 물려 두고 여기서 올린다.
+        모델은 줄을 그대로 두고 다시 읽게만 한다 (모든 줄 dataChanged).
+        """
+        self._ui_rev += 1
+        self._cache.clear()
+        self.uiRevChanged.emit()
+        for m in (self._items, self._ledger_model):     # GroupedItems 는 이것을 따라간다
+            n = m.rowCount()
+            if n:
+                m.dataChanged.emit(m.index(0, 0), m.index(n - 1, 0), [])
+        self._summary_changed()
+        self.itemsChanged.emit()
+        self.scenariosChanged.emit()
+        self.ledgerChanged.emit()
+        self.budgetsChanged.emit()
+        self.fixedChanged.emit()
+
+    @Property(int, notify=uiRevChanged)
+    def uiRev(self) -> int:
+        return self._ui_rev
+
+    @Property(str, notify=languageChanged)
+    def language(self) -> str:
+        return i18n.language()
+
+    @Property(str, notify=currencyChanged)
+    def currency(self) -> str:
+        return i18n.currency()
+
+    @Property(str, notify=uiRevChanged)
+    def currencyUnit(self) -> str:
+        """금액 입력칸 옆 단위 ('원', '円', '$'…). 언어·통화를 따른다."""
+        return i18n.unit()
+
+    @Property("QVariantList", constant=True)
+    def languages(self) -> list[dict]:
+        """메뉴에 보일 언어들: [{code, name}] (이름은 그 말로 쓴 것)."""
+        return [{"code": c, "name": n} for c, n in i18n.LANGUAGES]
+
+    @Property("QVariantList", constant=True)
+    def currencies(self) -> list[dict]:
+        """메뉴에 보일 통화들: [{code, symbol}]."""
+        return [{"code": c, "symbol": s} for c, s in i18n.CURRENCIES]
+
+    @Slot(str)
+    def setLanguage(self, code: str) -> None:
+        """화면 언어를 바꾸고 창 설정에 적어 둔다 (데이터 파일은 건드리지 않는다)."""
+        if not i18n.set_language(code):
+            return
+        st = QSettings(str(_window_file()), QSettings.Format.IniFormat)
+        st.setValue("appearance/language", i18n.language())
+        st.sync()
+        self.languageChanged.emit()
+        self._refresh_texts()
+
+    @Slot(str)
+    @undoable("통화 바꾸기")
+    def setCurrency(self, code: str) -> None:
+        """통화를 바꾼다. 숫자는 그대로 두고 표시만 바뀐다 (환율 계산은 하지 않는다).
+        통화는 계획 파일에 적힌다."""
+        code = (code or "").strip().upper()
+        if code not in i18n.CURRENCY_CODES or code == self._ws.currency:
+            return
+        self._ws.currency = code
+        self._sync_currency()
+
+    @Slot(str, int, result=str)
+    @Slot(str, result=str)
+    def tr(self, source: str, _rev: int = 0) -> str:
+        """파이썬이 넘겨준 이름(분류 등)을 보일 때 옮긴다. QML 에서는
+        `backend.tr(name, backend.uiRev)` 처럼 uiRev 를 물려 부른다 — 언어가
+        바뀌면 uiRev 가 올라 바인딩이 다시 돈다."""
+        return i18n.tr(source)
 
     def _set_status(self, text: str) -> None:
         self._status = text
@@ -1024,7 +1168,7 @@ class Backend(QObject):
     @undoable("장 추가")
     def addPage(self, name: str = "") -> bool:
         """새 장을 만들고 그 장을 편다. 이름이 겹치면 뒤에 숫자를 붙인다."""
-        base = (name or "새 장").strip() or "새 장"
+        base = (name or tr("새 장")).strip() or tr("새 장")
         have = set(self._plan.page_list())
         page = base
         n = 2
@@ -1035,7 +1179,7 @@ class Backend(QObject):
         self._mark_dirty()
         self._grouped.set_page(page)
         self.pagesChanged.emit()
-        self._set_status(f"장 추가: {page}")
+        self._set_status(tr("장 추가: {page}").format(page=page))
         return True
 
     @Slot(str, str, result=bool)
@@ -1046,7 +1190,7 @@ class Backend(QObject):
         if not old or not new or old == new:
             return False
         if new in self._plan.page_list():
-            self._set_status(f"'{new}' 은 이미 있는 장입니다.")
+            self._set_status(tr("'{page}' 은 이미 있는 장입니다.").format(page=new))
             return False
         if old == self._plan.first_page():
             # 첫 장은 이름표만 갈아 끼운다 (그 장의 항목은 page 가 빈 값이다)
@@ -1064,7 +1208,7 @@ class Backend(QObject):
             self._grouped.set_page(new)
         self._items.refresh_all()
         self.pagesChanged.emit()
-        self._set_status(f"장 이름: {old} → {new}")
+        self._set_status(tr("장 이름: {old} → {new}").format(old=old, new=new))
         return True
 
     @Slot(str, result=bool)
@@ -1089,8 +1233,9 @@ class Backend(QObject):
             self._grouped.set_page(self._plan.first_page())
         self._items.refresh_all()
         self.pagesChanged.emit()
-        self._set_status(f"장 삭제: {page}"
-                         + (f" (항목 {moved}개는 '{self._plan.first_page()}' 으로)" if moved else ""))
+        self._set_status(tr("장 삭제: {page}").format(page=page)
+                         + (" " + tr("(항목 {n}개는 '{page}' 으로)").format(
+                             n=moved, page=self._plan.first_page()) if moved else ""))
         return True
 
     @Slot(int, str, result=bool)
@@ -1110,7 +1255,8 @@ class Backend(QObject):
         self._mark_dirty()
         self._items.refresh_all()
         self.pagesChanged.emit()
-        self._set_status(f"'{it.name}' → {page or self._plan.first_page()} 장")
+        self._set_status(tr("'{name}' → {page} 장").format(
+            name=it.name, page=page or self._plan.first_page()))
         return True
 
     @Slot(int, result=int)
@@ -1180,7 +1326,7 @@ class Backend(QObject):
             self._ws.active = i
             self._mark_dirty()                 # 어느 시나리오를 보고 있었는지도 파일에 들어간다
             self._replace_plan(self._ws.plan)
-            self._set_status(f"시나리오 전환: {self._ws.plan.name}")
+            self._set_status(tr("시나리오 전환: {name}").format(name=self._ws.plan.name))
 
     activeScenario = Property(int, _get_active_scenario, _set_active_scenario, notify=scenariosChanged)
 
@@ -1191,7 +1337,7 @@ class Backend(QObject):
         """빈 시나리오를 추가하고 활성화. 기간·목표·기준일은 현재 것을 이어받는다."""
         p = self._ws.add(name)
         self._replace_plan(p)
-        self._set_status(f"시나리오 추가: {p.name}")
+        self._set_status(tr("시나리오 추가: {name}").format(name=p.name))
 
     @Slot()
     @undoable("시나리오 복제")
@@ -1199,36 +1345,36 @@ class Backend(QObject):
         """현재 시나리오를 복제하고 복제본을 활성화."""
         p = self._ws.duplicate()
         self._replace_plan(p)
-        self._set_status(f"시나리오 복제: {p.name}")
+        self._set_status(tr("시나리오 복제: {name}").format(name=p.name))
 
     @Slot(int)
     @undoable("시나리오 삭제")
     def removeScenario(self, index: int) -> None:
         name = self._ws.plans[index].name if 0 <= index < len(self._ws.plans) else ""
         if not self._ws.remove(index):
-            self.failed.emit("시나리오는 최소 1개 있어야 합니다.")
+            self.failed.emit(tr("시나리오는 최소 1개 있어야 합니다."))
             return
         self._replace_plan(self._ws.plan)
-        self._set_status(f"시나리오 삭제: {name}")
+        self._set_status(tr("시나리오 삭제: {name}").format(name=name))
 
     @Slot(int, str)
     @undoable("시나리오 이름 바꾸기")
     def renameScenario(self, index: int, name: str) -> None:
         if self._ws.rename(index, name):
             self.scenariosChanged.emit()
-            self._set_status(f"시나리오 이름 변경: {name.strip()}")
+            self._set_status(tr("시나리오 이름 변경: {name}").format(name=name.strip()))
 
     def _goal_text(self, plan: Plan) -> str:
         s = plan.summary()
         m = s.goal_month()
         if plan.target <= 0:
-            return "목표 없음"
+            return tr("목표 없음")
         if m is None:
-            return "도달 불가"
+            return tr("도달 불가")
         if m == 0:
-            return "이미 달성"
+            return tr("이미 달성")
         d = add_months(plan.basis, m)
-        return f"{d.year}년 {d.month}월 ({m}개월)"
+        return tr("{y}년 {m}월").format(y=d.year, m=d.month) + " (" + tr("{n}개월").format(n=m) + ")"
 
     @Slot(int, result="QVariantList")
     def compareTrends(self, horizon: int) -> list[dict]:
@@ -1515,11 +1661,11 @@ class Backend(QObject):
     def addGoal(self, name: str, amount: float) -> None:
         amount = max(0.0, float(amount or 0))
         if amount <= 0:
-            self.failed.emit("목표 금액을 넣어 주세요.")
+            self.failed.emit(tr("목표 금액을 넣어 주세요."))
             return
         self._plan.goals.append({"name": (name or "").strip() or "중간 목표", "amount": amount})
         self._summary_changed()
-        self._set_status(f"중간 목표 추가: {won(amount)}")
+        self._set_status(tr("중간 목표 추가: {amount}").format(amount=won(amount)))
 
     @Slot(int, str, float)
     @undoable("중간 목표 수정")
@@ -1528,7 +1674,7 @@ class Backend(QObject):
             return
         amount = max(0.0, float(amount or 0))
         if amount <= 0:
-            self.failed.emit("목표 금액을 넣어 주세요.")
+            self.failed.emit(tr("목표 금액을 넣어 주세요."))
             return
         self._plan.goals[index] = {"name": (name or "").strip() or "중간 목표", "amount": amount}
         self._summary_changed()
@@ -1539,7 +1685,7 @@ class Backend(QObject):
         if 0 <= index < len(self._plan.goals):
             gone = self._plan.goals.pop(index)
             self._summary_changed()
-            self._set_status(f"중간 목표 삭제: {gone.get('name', '')}")
+            self._set_status(tr("중간 목표 삭제: {name}").format(name=gone.get('name', '')))
 
     @Property("QVariantList", notify=summaryChanged)
     def goalEditRows(self) -> list[dict]:
@@ -1683,7 +1829,8 @@ class Backend(QObject):
                 "count": len(part),
                 "month": first["month"],
                 "dateText": self._month_text(first["month"]),
-                "name": first["name"] if len(part) == 1 else f"{first['name']} 외 {len(part) - 1}건",
+                "name": (first["name"] if len(part) == 1
+                         else tr("{name} 외 {n}건").format(name=first["name"], n=len(part) - 1)),
                 "progressTo": frac(running),
             })
 
@@ -1719,7 +1866,7 @@ class Backend(QObject):
         if m is None:
             return ""
         d = add_months(self._plan.basis, m)
-        return f"{d.year}년 {d.month}월"
+        return tr("{y}년 {m}월").format(y=d.year, m=d.month)
 
     @Property(float, notify=summaryChanged)
     def peakNet(self) -> float:
@@ -1767,8 +1914,17 @@ class Backend(QObject):
         return self._series(m)[m]
 
     # ------------------------------------------------------------ 슬롯
+    @Slot(float, int, result=str)
     @Slot(float, result=str)
-    def won(self, v: float) -> str:
+    def compact(self, v: float, _rev: int = 0) -> str:
+        """좁은 자리용 짧은 금액 (6,300만 · 1.2M). 두 번째 인자는 won() 과 같은 용도."""
+        return i18n.compact(v)
+
+    @Slot(float, int, result=str)
+    @Slot(float, result=str)
+    def won(self, v: float, _rev: int = 0) -> str:
+        """돈 표시. 두 번째 인자(uiRev)는 쓰지 않는다 — QML 이
+        `backend.won(x, backend.uiRev)` 로 물려 두면 통화·언어가 바뀔 때 다시 부른다."""
         return won(v)
 
     @Slot(int, result="QVariantMap")
@@ -1836,42 +1992,49 @@ class Backend(QObject):
         out = {"method": it.repay_method, "months": n or 0, "needsEnd": needs_end,
                "first": 0.0, "last": 0.0, "totalInterest": 0.0, "text": ""}
         if amount <= 0:
-            out["text"] = "대출 원금을 입력하세요."
+            out["text"] = tr("대출 원금을 입력하세요.")
             return out
         if needs_end:
-            out["text"] = "원금 균등·원리금 균등은 종료일(만기)을 넣어야 월 상환액이 계산됩니다."
+            out["text"] = tr("원금 균등·원리금 균등은 종료일(만기)을 넣어야 월 상환액이 계산됩니다.")
             return out
         out["first"] = it.payment_at(start_m, basis)
         out["totalInterest"] = it.total_interest(basis)
+        sep = "  ·  "
+        total_interest = tr("총 이자 {amount}").format(amount=won(out["totalInterest"]))
         if it.repay_method == "bullet":
-            out["text"] = (f"매달 이자 {won(it.interest_at(start_m, basis))}"
-                           + (f"  ·  {n}개월 뒤 만기에 원금 {won(amount)} 일시 상환"
-                              f"  ·  총 이자 {won(out['totalInterest'])}" if n
-                              else "  ·  종료일이 없으면 이자만 계속 냅니다"))
+            out["text"] = (tr("매달 이자 {amount}").format(amount=won(it.interest_at(start_m, basis)))
+                           + (sep + tr("{n}개월 뒤 만기에 원금 {amount} 일시 상환").format(n=n, amount=won(amount))
+                              + sep + total_interest if n
+                              else sep + tr("종료일이 없으면 이자만 계속 냅니다")))
         elif it.repay_method == "rate":
             per = it.monthly_repay_amount()
             if per <= 0:
-                out["text"] = "상환율이 0% 이면 원금은 그대로이고 이자만 나갑니다."
+                out["text"] = tr("상환율이 0% 이면 원금은 그대로이고 이자만 나갑니다.")
             else:
                 k = it.months_to_payoff(basis)
-                out["text"] = (f"매달 원금 {won(per)} 상환  ·  첫 달 {won(out['first'])} (원금+이자)"
-                               + (f"  ·  약 {k}개월 뒤 완납" if k else ""))
+                out["text"] = (tr("매달 원금 {amount} 상환").format(amount=won(per))
+                               + sep + tr("첫 달 {amount} (원금+이자)").format(amount=won(out["first"]))
+                               + (sep + tr("약 {n}개월 뒤 완납").format(n=k) if k else ""))
         else:
             out["last"] = it.payment_at(start_m + n - 1, basis)
-            label = REPAY_METHODS[it.repay_method]
+            label = tr(REPAY_METHODS[it.repay_method])     # 보여 주기만 한다
             if it.repay_method == "equal_payment":
-                out["text"] = (f"{label}  ·  {n}개월 동안 매달 {won(out['first'])}"
-                               f"  ·  총 이자 {won(out['totalInterest'])}"
-                               f"  ·  총 상환 {won(amount + out['totalInterest'])}")
+                out["text"] = (label
+                               + sep + tr("{n}개월 동안 매달 {amount}").format(n=n, amount=won(out["first"]))
+                               + sep + total_interest
+                               + sep + tr("총 상환 {amount}").format(amount=won(amount + out["totalInterest"])))
             else:
-                out["text"] = (f"{label}  ·  {n}개월  ·  첫 달 {won(out['first'])} → 마지막 달 {won(out['last'])}"
-                               f"  ·  총 이자 {won(out['totalInterest'])}")
+                out["text"] = (label
+                               + sep + tr("{n}개월").format(n=n)
+                               + sep + tr("첫 달 {first} → 마지막 달 {last}").format(
+                                   first=won(out["first"]), last=won(out["last"]))
+                               + sep + total_interest)
         return out
 
     # ---- 현금 부족 경고 ----
     def _month_text(self, m: int) -> str:
         d = add_months(self._plan.basis, m)
-        return f"{d.year}년 {d.month}월"
+        return tr("{y}년 {m}월").format(y=d.year, m=d.month)
 
     @Property("QVariantMap", notify=summaryChanged)
     def shortfall(self) -> dict:
@@ -1916,19 +2079,20 @@ class Backend(QObject):
             off = not it.active
 
             if cat == Category.CASH:
-                sub_text = "날짜가 없는 항목 · 그대로"
+                sub_text = tr("날짜가 없는 항목 · 그대로")
             elif cat == Category.BANK:
                 v = it.bank_balance_at(m)
                 amount_text = won(v)
                 d = v - it.amount
                 if d > 0.5:
                     tail, tone = "+" + won(d), "plus"
-                    sub_text = "이자가 붙어 불어남"
+                    sub_text = tr("이자가 붙어 불어남")
             elif cat == Category.SAVING:
                 v = it.saving_balance_at(m, b)
                 d = v - it.saving_balance_at(0, b)
                 amount_text = won(v)
-                sub_text = "잔액 " + won(v) + (" · 만기까지 묶임" if it.locked else "")
+                sub_text = (tr("잔액 {amount}").format(amount=won(v))
+                            + (" · " + tr("만기까지 묶임") if it.locked else ""))
                 if d > 0.5:
                     tail, tone = "+" + won(d), "plus"
             elif cat == Category.LOAN:
@@ -1936,25 +2100,25 @@ class Backend(QObject):
                 amount_text = won(v)
                 d = v - it.remaining_at(0, b)
                 if v <= 0.5:
-                    tail, tone, sub_text = "다 갚음", "plus", "남은 원금 없음"
+                    tail, tone, sub_text = tr("다 갚음"), "plus", tr("남은 원금 없음")
                 elif d < -0.5:
-                    tail, tone, sub_text = "-" + won(-d), "plus", "원금이 줄어듦"
+                    tail, tone, sub_text = "-" + won(-d), "plus", tr("원금이 줄어듦")
                 else:
-                    sub_text = "이자만 내는 중 · 잔액 그대로"
+                    sub_text = tr("이자만 내는 중 · 잔액 그대로")
             elif cat == Category.DEPOSIT:
                 paid = it.once_month(b)
                 r = it.return_month(b)
                 if m < paid:
-                    amount_text, tail, off = "\u2014", "아직", True
-                    sub_text = f"{paid - m}개월 뒤 입주 · 아직 안 냄"
+                    amount_text, tail, off = "\u2014", tr("아직"), True
+                    sub_text = tr("{n}개월 뒤 입주 · 아직 안 냄").format(n=paid - m)
                 elif r is not None and m >= r:
-                    amount_text, tail, tone = "\u2014", "돌려받음", "plus"
-                    sub_text = (it.end_date or "")[:7] + " 반환됨"
+                    amount_text, tail, tone = "\u2014", tr("돌려받음"), "plus"
+                    sub_text = tr("{month} 반환됨").format(month=(it.end_date or "")[:7])
                 else:
-                    tail, tone = ("묶임", "warn") if it.as_asset else ("일시", "warn")
-                    sub_text = (it.housing_label + " · "
-                                + ("순 자본에 자산으로 포함" if it.as_asset
-                                   else "일시 지출로 나감"))
+                    tail, tone = (tr("묶임"), "warn") if it.as_asset else (tr("일시"), "warn")
+                    sub_text = (tr(it.housing_label) + " · "
+                                + (tr("순 자본에 자산으로 포함") if it.as_asset
+                                   else tr("일시 지출로 나감")))
             elif info["shape"] in MONTHLY_SHAPES:
                 inc = it.monthly_income_at(m, b)
                 cost = it.monthly_cost_at(m, b)
@@ -1963,8 +2127,8 @@ class Backend(QObject):
                 if m > 0:
                     total = sum(it.monthly_income_at(k, b) + it.monthly_cost_at(k, b)
                                 for k in range(m))
-                    word = "들어옴" if inc > 0 else "나감"
-                    sub_text = f"{m}개월치 {won(total)} {word}"
+                    sub_text = (tr("{n}개월치 {amount} 들어옴") if inc > 0
+                                else tr("{n}개월치 {amount} 나감")).format(n=m, amount=won(total))
                 if inc > 0:
                     tone = "plus"
                 elif cost > 0:
@@ -1975,15 +2139,16 @@ class Backend(QObject):
                 if times <= 0:
                     first = it.first_month(b)
                     off = True
-                    tail = "아직"
-                    sub_text = (f"{first - m}개월 뒤" if first is not None else "기준일 전에 지났음")
+                    tail = tr("아직")
+                    sub_text = (tr("{n}개월 뒤").format(n=first - m) if first is not None
+                                else tr("기준일 전에 지났음"))
                 else:
                     tail, tone = (("+" if flow_in else "-") + won(it.amount * times),
                                   "plus" if flow_in else "minus")
-                    sub_text = f"{times}번 " + ("들어옴" if flow_in else "나감")
+                    sub_text = (tr("{n}번 들어옴") if flow_in else tr("{n}번 나감")).format(n=times)
 
             out.append({
-                "name": it.name + ("  (꺼짐)" if not it.active else ""),
+                "name": it.name + ("  " + tr("(꺼짐)") if not it.active else ""),
                 "sub": sub_text,
                 "category": cat.value,
                 "group": info["group"],
@@ -2127,7 +2292,7 @@ class Backend(QObject):
         page = self._grouped.page
         item.page = "" if page in ("", self._plan.first_page()) else page
         self._items.add(item)
-        self._set_status(f"추가: {item.name}")
+        self._set_status(tr("추가: {name}").format(name=item.name))
 
     @Slot(int, str, int, float, float, bool, str, str, str, float, str, str, float, float, float, bool, int, str, bool, bool, int, bool)
     @Slot(int, str, int, float, float, bool, str, str, str, float, str, str, float, float, float, bool, int, str, bool, bool, int)
@@ -2158,14 +2323,14 @@ class Backend(QObject):
         item.active = old.active if old else True      # 꺼 둔 항목은 고쳐도 꺼진 채로
         item.page = old.page if old else ""            # 장도 그대로 (옮기기는 setItemPage 가 한다)
         self._items.update(row, item)
-        self._set_status(f"수정: {item.name}")
+        self._set_status(tr("수정: {name}").format(name=item.name))
 
     @Slot(int)
     @undoable("항목 삭제")
     def removeItem(self, row: int) -> None:
         removed = self._items.remove(row)
         if removed:
-            self._set_status(f"삭제: {removed.name}")
+            self._set_status(tr("삭제: {name}").format(name=removed.name))
 
     @Slot(int, result=bool)
     @undoable("항목 끄기/켜기")
@@ -2175,7 +2340,8 @@ class Backend(QObject):
             return False
         it = self._plan.items[row]
         self._items.set_active(row, not it.active)
-        self._set_status(("다시 켰습니다: " if it.active else "껐습니다: ") + it.name)
+        self._set_status((tr("다시 켰습니다: {name}") if it.active
+                          else tr("껐습니다: {name}")).format(name=it.name))
         return True
 
     @Slot(int, int)
@@ -2205,7 +2371,7 @@ class Backend(QObject):
     @undoable("항목 전체 삭제")
     def clearItems(self) -> None:
         self._items.clear()
-        self._set_status("모든 항목을 삭제했습니다.")
+        self._set_status(tr("모든 항목을 삭제했습니다."))
 
     # ---- 계획(항목) 가져오기 ----
     # 가계부 가져오기와 같은 흐름이다: 미리보기를 먼저 만들고(아직 넣지 않는다),
@@ -2224,7 +2390,7 @@ class Backend(QObject):
         # 읽긴 읽었는데 한 줄도 못 건졌고 까닭도 없으면(그림 파일을 고른 때처럼)
         # 창에 아무 말도 안 뜬다. 그러면 사용자는 뭘 잘못했는지 알 수 없다.
         if not rows and not problems:
-            problems = ["이름·분류·금액을 찾지 못했습니다 (머리글이 있는 파일인지 보세요)"]
+            problems = [tr("이름·분류·금액을 찾지 못했습니다 (머리글이 있는 파일인지 보세요)")]
         seen = self._plan_dupe_keys()
         names = self._plan_names()
         self._plan_import = []
@@ -2281,7 +2447,7 @@ class Backend(QObject):
                 "wrongPassword": isinstance(e, WrongPassword),
             }
             self.planImportChanged.emit()
-            self.failed.emit(f"가져오기 실패: {path.name} — {e}")
+            self.failed.emit(tr("가져오기 실패: {file} — {error}").format(file=path.name, error=e))
             return self._plan_import_info
         return self._mark_plan_import(rows, problems, how, path.name)
 
@@ -2289,7 +2455,7 @@ class Backend(QObject):
     def previewPlanImportText(self, text: str) -> dict:
         """붙여넣은 글로 미리보기를 만든다."""
         rows, problems, how = parse_plan_text(text or "")
-        return self._mark_plan_import(rows, problems, how, "붙여넣은 글")
+        return self._mark_plan_import(rows, problems, how, tr("붙여넣은 글"))
 
     @Property("QVariantMap", notify=planImportChanged)
     def planImportInfo(self) -> dict:
@@ -2304,30 +2470,30 @@ class Backend(QObject):
             info = CATEGORY_INFO[cat]
             bits = []
             if r["rate"]:
-                bits.append(f"연 {r['rate']:g}%")
+                bits.append(tr("연 {rate}%").format(rate=f"{r['rate']:g}"))
             if r["monthly"]:
-                bits.append("월세 " + won(r["monthly"]))
+                bits.append(tr("월세 {amount}").format(amount=won(r["monthly"])))
             if r["support"]:
-                bits.append("지원 " + won(r["support"]))
+                bits.append(tr("지원 {amount}").format(amount=won(r["support"])))
             if r["growth"]:
-                bits.append(f"+{r['growth']:g}%/년")
+                bits.append(tr("+{rate}%/년").format(rate=f"{r['growth']:g}"))
             if r["every"]:
-                bits.append(f"{r['every']}개월마다")
+                bits.append(tr("{n}개월마다").format(n=r["every"]))
             if r["start"]:
                 bits.append(r["start"] + (" ~ " + r["end"] if r["end"] else ""))
             if r.get("payDay"):
-                bits.append(f"매달 {r['payDay']}일")
+                bits.append(tr("매달 {day}일").format(day=r["payDay"]))
             if r.get("locked"):
-                bits.append("만기까지 묶음")
+                bits.append(tr("만기까지 묶음"))
             if r.get("asAsset"):
-                bits.append("자산으로 포함")
+                bits.append(tr("자산으로 포함"))
             if cat == Category.LOAN and not r.get("includePrincipal", True):
-                bits.append("원금 자본 미포함")
+                bits.append(tr("원금 자본 미포함"))
             if not r.get("active", True):
-                bits.append("꺼짐")
-            label = cat.value
+                bits.append(tr("꺼짐"))
+            label = tr(cat.value)                       # 보여 주기만 한다 (category 는 그대로)
             if cat == Category.DEPOSIT and r["housing"]:
-                label += f" ({HOUSING_TYPES.get(r['housing'], '')})"
+                label += f" ({tr(HOUSING_TYPES.get(r['housing'], ''))})"
             out.append({**r, "categoryLabel": label,
                         "group": info["group"], "side": side_of(cat),
                         "amountText": won(r["amount"]),
@@ -2368,7 +2534,7 @@ class Backend(QObject):
             [r for r in self._plan_import
              if not (r.get("dupe") or r.get("sameName"))]
         if not rows:
-            self._set_status("넣을 항목이 없습니다 (모두 이미 있는 항목).")
+            self._set_status(tr("넣을 항목이 없습니다 (모두 이미 있는 항목)."))
             return 0
         if replace:
             self._items.clear()
@@ -2400,7 +2566,8 @@ class Backend(QObject):
         n = len(rows)
         self._plan_import, self._plan_import_info = [], {}
         self.planImportChanged.emit()
-        self._set_status(("계획을 " if replace else "계획으로 ") + f"{n}개 항목을 가져왔습니다.")
+        self._set_status((tr("계획을 {n}개 항목을 가져왔습니다.") if replace
+                          else tr("계획으로 {n}개 항목을 가져왔습니다.")).format(n=n))
         return n
 
     @Slot()
@@ -2419,8 +2586,8 @@ class Backend(QObject):
             self._ws.save(path)
         except Exception as e:
             self._autosave_timer.stop()          # 저장이 안 되는데 계속 두드리지 않는다
-            self._set_status(f"저장 실패: {e}")
-            self.failed.emit(f"저장 실패: {e}")
+            self._set_status(tr("저장 실패: {error}").format(error=e))
+            self.failed.emit(tr("저장 실패: {error}").format(error=e))
             return
         self._saved_at = datetime.now().strftime("%H:%M")
         self._autosave_path_ok = True
@@ -2428,9 +2595,9 @@ class Backend(QObject):
         self._set_data_path(path)
         self.dirtyChanged.emit()      # 저장 시각·자동 저장 여부도 이 신호로 알린다
         if auto:
-            self._set_status(f"자동 저장 {self._saved_at}")
+            self._set_status(tr("자동 저장 {time}").format(time=self._saved_at))
             return
-        self._set_status(f"저장됨: {path}")
+        self._set_status(tr("저장됨: {path}").format(path=path))
         self.saved.emit(str(path))
 
     @Slot()
@@ -2445,11 +2612,12 @@ class Backend(QObject):
         try:
             ws = Workspace.load(path)
         except Exception as e:
-            self._set_status(f"불러오기 실패: {e}")
-            self.failed.emit(f"불러오기 실패: {path.name} — {e}")
+            self._set_status(tr("불러오기 실패: {error}").format(error=e))
+            self.failed.emit(tr("불러오기 실패: {file} — {error}").format(file=path.name, error=e))
             return
         self._ws = ws
         self._autosave_path_ok = True
+        self._sync_currency()
         self._replace_plan(ws.plan)
         applied = self._reset_ledger()
         self._set_data_path(path)
@@ -2458,7 +2626,7 @@ class Backend(QObject):
             # …단, 그 사이 적힌 고정 내역은 **아직 파일에 없다**. 여기서 되살리지
             # 않으면 화면에는 있는 내역이 '저장됨' 으로 보이고 영영 안 들어간다.
             self._mark_dirty()
-        self._set_status(f"불러옴: {path}")
+        self._set_status(tr("불러옴: {path}").format(path=path))
         self.loaded.emit(str(path))
 
     @Slot(str)
@@ -2468,10 +2636,10 @@ class Backend(QObject):
         try:
             out = export_plan(self._plan, path, scenarios=self._ws.plans, ledger=self._ws.ledger)
         except Exception as e:
-            self._set_status(f"엑셀 내보내기 실패: {e}")
-            self.failed.emit(f"엑셀 내보내기 실패: {e}")
+            self._set_status(tr("엑셀 내보내기 실패: {error}").format(error=e))
+            self.failed.emit(tr("엑셀 내보내기 실패: {error}").format(error=e))
             return
-        self._set_status(f"엑셀로 내보냄: {out}")
+        self._set_status(tr("엑셀로 내보냄: {path}").format(path=out))
         self.exported.emit(str(out))
 
     @Property(str, notify=dataPathChanged)
@@ -2511,8 +2679,8 @@ class Backend(QObject):
         try:
             out = export_summary(self._plan, path, chart or None, self.compareRows())
         except Exception as e:
-            self._set_status(f"PDF 내보내기 실패: {e}")
-            self.failed.emit(f"PDF 내보내기 실패: {e}")
+            self._set_status(tr("PDF 내보내기 실패: {error}").format(error=e))
+            self.failed.emit(tr("PDF 내보내기 실패: {error}").format(error=e))
             return str(e)
         finally:
             if chart and Path(chart).name.startswith("capital_chart_"):
@@ -2520,7 +2688,7 @@ class Backend(QObject):
                     Path(chart).unlink()
                 except OSError:
                     pass
-        self._set_status(f"PDF 로 내보냄: {out}")
+        self._set_status(tr("PDF 로 내보냄: {path}").format(path=out))
         self.exported.emit(str(out))
         return ""
 
@@ -2528,7 +2696,7 @@ class Backend(QObject):
     def pngSaved(self, url_or_path: str) -> str:
         """QML 이 그림을 저장한 뒤 알려 준다 (상태줄·토스트용)."""
         path = self._to_path(url_or_path)
-        self._set_status(f"그림으로 내보냄: {path}")
+        self._set_status(tr("그림으로 내보냄: {path}").format(path=path))
         self.exported.emit(str(path))
         return str(path)
 
@@ -2704,7 +2872,7 @@ class Backend(QObject):
         elif self._dirty and self.autosaveOn:
             self._autosave_timer.start()
         self.dirtyChanged.emit()
-        self._set_status("자동 저장을 켰습니다." if on else "자동 저장을 껐습니다.")
+        self._set_status(tr("자동 저장을 켰습니다.") if on else tr("자동 저장을 껐습니다."))
 
     @Slot(result=bool)
     def saveIfDirty(self) -> bool:
@@ -2728,6 +2896,7 @@ class Backend(QObject):
         """찍어 둔 상태로 통째로 돌아간다. 보고 있던 달은 가능하면 그대로 둔다."""
         year, month = self._ledger_year, self._ledger_month
         self._ws = Workspace.from_dict(data)
+        self._sync_currency()
         self._selected.clear()
         self.selectionChanged.emit()
         self._replace_plan(self._ws.plan)
@@ -2757,36 +2926,37 @@ class Backend(QObject):
     @Property(str, notify=undoChanged)
     def undoLabel(self) -> str:
         """되돌리면 무엇이 취소되는지 (단추 설명용)."""
-        return self._undo[-1][0] if self._undo else ""
+        # 더미에는 한국어 이름(@undoable 의 상수)이 그대로 있고, 보여 줄 때만 옮긴다
+        return tr(self._undo[-1][0]) if self._undo else ""
 
     @Property(str, notify=undoChanged)
     def redoLabel(self) -> str:
-        return self._redo[-1][0] if self._redo else ""
+        return tr(self._redo[-1][0]) if self._redo else ""
 
     @Slot(result=bool)
     def undo(self) -> bool:
         if not self._undo:
-            self._set_status("되돌릴 것이 없습니다.")
+            self._set_status(tr("되돌릴 것이 없습니다."))
             return False
         label, data, path = self._undo.pop()
         self._redo.append((label, self._ws.to_dict(), self._data_path))
         self._restore(data, path)
         self.undoChanged.emit()
         self._mark_dirty()
-        self._set_status(f"되돌렸습니다: {label}")
+        self._set_status(tr("되돌렸습니다: {label}").format(label=tr(label)))
         return True
 
     @Slot(result=bool)
     def redo(self) -> bool:
         if not self._redo:
-            self._set_status("다시 실행할 것이 없습니다.")
+            self._set_status(tr("다시 실행할 것이 없습니다."))
             return False
         label, data, path = self._redo.pop()
         self._undo.append((label, self._ws.to_dict(), self._data_path))
         self._restore(data, path)
         self.undoChanged.emit()
         self._mark_dirty()
-        self._set_status(f"다시 실행: {label}")
+        self._set_status(tr("다시 실행: {label}").format(label=tr(label)))
         return True
 
     # ---- 비중 ----
@@ -2828,7 +2998,7 @@ class Backend(QObject):
         self._replace_plan(p)
         self._ws.ledger = sample_ledger(p.basis)
         self._reset_ledger()
-        self._set_status("예시 데이터를 불러왔습니다.")
+        self._set_status(tr("예시 데이터를 불러왔습니다."))
 
     # ------------------------------------------------------------ 가계부
     def _apply_fixed(self) -> int:
@@ -3042,7 +3212,9 @@ class Backend(QObject):
         """결제수단별 합계 [{label, value, share}] — 지금 보고 있는 기간."""
         rows = self._ws.ledger.by_pay(self.ledgerPeriod, kind if kind in ("income", "cost") else "cost")
         total = sum(v for _, v in rows)
-        return [{"label": n, "value": v, "share": (v / total) if total else 0.0} for n, v in rows]
+        # label 은 보여 주기만 한다 (원래 이름은 name)
+        return [{"name": n, "label": tr(n), "value": v, "share": (v / total) if total else 0.0}
+                for n, v in rows]
 
     @Property("QVariantList", notify=ledgerChanged)
     def ledgerUsedCategories(self) -> list[str]:
@@ -3098,7 +3270,7 @@ class Backend(QObject):
         p = self._ws.ledger.summary(prev)
         if p["count"] == 0:
             return empty
-        label = "작년" if len(prev) == 4 else "지난달"
+        label = tr("작년") if len(prev) == 4 else tr("지난달")
 
         def pct(now: float, before: float) -> float:
             return ((now - before) / before * 100.0) if before > 0 else 0.0
@@ -3117,8 +3289,7 @@ class Backend(QObject):
         d = parse_date(day)
         if not d:
             return {"label": day, "net": 0.0}
-        names = ["월", "화", "수", "목", "금", "토", "일"]
-        return {"label": f"{d.month}월 {d.day}일 ({names[d.weekday()]})",
+        return {"label": _day_text(d) + " " + tr(_WEEKDAY_PAREN[d.weekday()]),
                 "net": self._ws.ledger.day_total(day)}
 
     # ---- 반복 / 복사 ----
@@ -3137,24 +3308,25 @@ class Backend(QObject):
             self._ledger_year, self._ledger_month = e.year, e.day.month
         self._ledger_model.set_period(self.ledgerPeriod)
         self._ledger_touched()
-        self._set_status(f"가계부 추가: {e.category} {won(e.amount)}"
-                         + (f" · {len(made) + 1}개월 반복" if made else ""))
+        self._set_status(tr("가계부 추가: {category} {amount}").format(
+                             category=tr(e.category), amount=won(e.amount))
+                         + (" · " + tr("{n}개월 반복").format(n=len(made) + 1) if made else ""))
 
     @Slot()
     @undoable("지난달 복사")
     def copyPreviousMonth(self) -> None:
         """지난달 내역을 이번 달로 복사한다 (월을 고른 상태에서만)."""
         if self._ledger_month <= 0:
-            self._set_status("월을 고른 뒤에 쓸 수 있습니다.")
+            self._set_status(tr("월을 고른 뒤에 쓸 수 있습니다."))
             return
         dst = self.ledgerPeriod
         src = shift_month(dst, -1)
         made = self._ws.ledger.copy_month(src, dst)
         if not made:
-            self._set_status(f"{src} 에 복사할 내역이 없습니다.")
+            self._set_status(tr("{month} 에 복사할 내역이 없습니다.").format(month=src))
             return
         self._ledger_touched()
-        self._set_status(f"지난달({src}) 내역 {len(made)}건을 복사했습니다.")
+        self._set_status(tr("지난달({month}) 내역 {n}건을 복사했습니다.").format(month=src, n=len(made)))
 
     # ---- 계획 항목을 가계부로 ----
     #   계획의 분류 → 가계부 분류. 없는 분류(현금·예금)는 기록할 거리가 아니다
@@ -3185,7 +3357,7 @@ class Backend(QObject):
         auto = ""
         if 0 <= cat_index < len(CATEGORY_LIST):
             auto = self.PLAN_TO_LEDGER.get(CATEGORY_LIST[cat_index], "")
-        head = f"자동 ({auto})" if auto else "자동 (기록 안 함)"
+        head = tr("자동 ({auto})").format(auto=tr(auto)) if auto else tr("자동 (기록 안 함)")
         return [{"value": "", "label": head}] + [
             {"value": c, "label": c} for c in self._ws.ledger.categories()]
 
@@ -3197,7 +3369,7 @@ class Backend(QObject):
 
     @staticmethod
     def _ym_text(ym: str) -> str:
-        return f"{ym[:4]}년 {int(ym[5:7])}월"
+        return tr("{y}년 {m}월").format(y=ym[:4], m=int(ym[5:7]))
 
     def _ledger_plan(self, it: Item) -> tuple[float, str, str]:
         """이 항목을 가계부의 그 달에 넣는다면 (금액, 날짜, 못 넣는 까닭).
@@ -3235,18 +3407,20 @@ class Backend(QObject):
                 hit = ed is None or ym <= month_key(ed)
             if hit:
                 return once, same_day_in(ym, d.day), ""
-            how = f"{self._ym_text(dk)}부터 {it.every}개월마다" if it.repeats else self._ym_text(dk)
-            return 0.0, "", (f"'{it.name}' 은(는) {how} 오고 가는 돈이라 "
-                             f"{self._ym_text(ym)} 가계부에는 넣지 않았습니다.")
+            how = (tr("{month}부터 {n}개월마다").format(month=self._ym_text(dk), n=it.every)
+                   if it.repeats else self._ym_text(dk))
+            return 0.0, "", tr("'{name}' 은(는) {how} 오고 가는 돈이라 {month} 가계부에는 넣지 않았습니다."
+                               ).format(name=it.name, how=how, month=self._ym_text(ym))
 
         sd, ed = parse_date(it.start_date), parse_date(it.end_date)
         if it.uses_dates and sd and month_key(sd) > ym:
-            why = f"'{it.name}' 은(는) {self._ym_text(month_key(sd))}부터라"
-        elif it.uses_dates and ed and month_key(ed) < ym:
-            why = f"'{it.name}' 은(는) {self._ym_text(month_key(ed))}에 끝나서"
-        else:
-            why = f"'{it.name}' 은(는)"
-        return 0.0, "", f"{why} {self._ym_text(ym)}에는 오고 가는 돈이 없습니다."
+            return 0.0, "", tr("'{name}' 은(는) {start}부터라 {month}에는 오고 가는 돈이 없습니다.").format(
+                name=it.name, start=self._ym_text(month_key(sd)), month=self._ym_text(ym))
+        if it.uses_dates and ed and month_key(ed) < ym:
+            return 0.0, "", tr("'{name}' 은(는) {end}에 끝나서 {month}에는 오고 가는 돈이 없습니다.").format(
+                name=it.name, end=self._ym_text(month_key(ed)), month=self._ym_text(ym))
+        return 0.0, "", tr("'{name}' 은(는) {month}에는 오고 가는 돈이 없습니다.").format(
+            name=it.name, month=self._ym_text(ym))
 
     @Slot(int, result=bool)
     @undoable("계획에서 가져오기")
@@ -3257,7 +3431,8 @@ class Backend(QObject):
         it = self._plan.items[source_row]
         cat = self._ledger_cat(it)
         if not cat:
-            self.failed.emit(f"'{it.category.value}' 분류는 가계부에 기록할 수 없습니다.")
+            self.failed.emit(tr("'{category}' 분류는 가계부에 기록할 수 없습니다.").format(
+                category=tr(it.category.value)))
             return False
         amount, day, why = self._ledger_plan(it)
         if amount <= 0:
@@ -3266,16 +3441,18 @@ class Backend(QObject):
 
         period = day[:7]
         if self._ws.ledger.has_name(period, it.name):
-            self.failed.emit(f"'{it.name}' 은(는) 이미 {period[:4]}년 {int(period[5:7])}월 가계부에 있습니다.")
+            self.failed.emit(tr("'{name}' 은(는) 이미 {month} 가계부에 있습니다.").format(
+                name=it.name, month=self._ym_text(period)))
             return False
 
-        self._ws.ledger.add(Entry(day, cat, amount, it.name, note="계획에서 가져옴"))
+        self._ws.ledger.add(Entry(day, cat, amount, it.name, note=tr("계획에서 가져옴")))
         if not self._ledger_year:
             self._ledger_year, self._ledger_month = period[:4], int(period[5:7])
             self._ledger_model.set_period(self.ledgerPeriod)
         self._ledger_touched()
-        msg = (f"가계부 {self._ym_text(period)} {int(day[8:10])}일에 기록했습니다"
-               f"  ·  {it.name} {won(amount)}")
+        msg = (tr("가계부 {month} {day}일에 기록했습니다").format(
+                   month=self._ym_text(period), day=int(day[8:10]))
+               + f"  ·  {it.name} {won(amount)}")
         self._set_status(msg)
         # 상태 줄은 본 창 아래에만 있다 — 따로 띄운 항목 창에서 누르면 아무
         # 표시도 없어서 들어갔는지 알 수 없었다. 창마다 알림으로 띄우게 알린다.
@@ -3297,21 +3474,22 @@ class Backend(QObject):
                 skipped += 1
                 continue
             # 항목마다 제 날짜로 (월급 25일, 월세 1일 …)
-            self._ws.ledger.add(Entry(day, cat, amount, it.name, note="계획에서 가져옴"))
+            self._ws.ledger.add(Entry(day, cat, amount, it.name, note=tr("계획에서 가져옴")))
             added += 1
 
         if not added and not skipped:
-            self.failed.emit("가계부에 기록할 항목이 없습니다.")
+            self.failed.emit(tr("가계부에 기록할 항목이 없습니다."))
             return 0
         if not added:
-            self.failed.emit(f"{skipped}건 모두 이미 가계부에 있습니다.")
+            self.failed.emit(tr("{n}건 모두 이미 가계부에 있습니다.").format(n=skipped))
             return 0
         if not self._ledger_year:
             self._ledger_year, self._ledger_month = period[:4], int(period[5:7])
             self._ledger_model.set_period(self.ledgerPeriod)
         self._ledger_touched()
-        msg = (f"계획에서 {added}건을 가계부 {self._ym_text(period)}에 기록했습니다."
-               + (f" ({skipped}건은 이미 있어 건너뜀)" if skipped else ""))
+        msg = (tr("계획에서 {n}건을 가계부 {month}에 기록했습니다.").format(
+                   n=added, month=self._ym_text(period))
+               + (" " + tr("({n}건은 이미 있어 건너뜀)").format(n=skipped) if skipped else ""))
         self._set_status(msg)
         self.ledgerRecorded.emit(msg)
         return added
@@ -3373,7 +3551,7 @@ class Backend(QObject):
             return 0
         self._clear_selection()
         self._ledger_touched()
-        self._set_status(f"가계부 내역 {gone}건을 지웠습니다.")
+        self._set_status(tr("가계부 내역 {n}건을 지웠습니다.").format(n=gone))
         return gone
 
     @Slot(str, result=int)
@@ -3395,7 +3573,8 @@ class Backend(QObject):
         if not changed:
             return 0
         self._ledger_touched()
-        self._set_status(f"{changed}건의 분류를 '{category}' 로 바꿨습니다.")
+        self._set_status(tr("{n}건의 분류를 '{category}' 로 바꿨습니다.").format(
+            n=changed, category=tr(category)))
         return changed
 
     @Slot(str, result=int)
@@ -3415,7 +3594,8 @@ class Backend(QObject):
         if not changed:
             return 0
         self._ledger_touched()
-        self._set_status(f"{changed}건의 결제수단을 '{want or '지정 안 함'}' 으로 바꿨습니다.")
+        self._set_status(tr("{n}건의 결제수단을 '{pay}' 으로 바꿨습니다.").format(
+            n=changed, pay=tr(want) if want else tr("지정 안 함")))
         return changed
 
     # ---- 가져오기 (CSV · 엑셀 · 메모장 · 붙여넣기) ----
@@ -3467,7 +3647,7 @@ class Backend(QObject):
                 "wrongPassword": isinstance(e, WrongPassword),
             }
             self.importChanged.emit()
-            self.failed.emit(f"가져오기 실패: {path.name} — {e}")
+            self.failed.emit(tr("가져오기 실패: {file} — {error}").format(file=path.name, error=e))
             return self._import_info
         return self._mark_import(rows, problems, how, path.name)
 
@@ -3475,7 +3655,7 @@ class Backend(QObject):
     def previewImportText(self, text: str) -> dict:
         """붙여넣은 글로 미리보기를 만든다."""
         rows, problems, how = parse_text(text or "")
-        return self._mark_import(rows, problems, how, "붙여넣은 글")
+        return self._mark_import(rows, problems, how, tr("붙여넣은 글"))
 
     @Property("QVariantMap", notify=importChanged)
     def importInfo(self) -> dict:
@@ -3517,7 +3697,7 @@ class Backend(QObject):
             return name, ""
         if lg.add_category(name, kind) == "":       # 없는 분류는 만들어 준다
             return name, ""
-        return fallback, f"원래 분류: {name}"
+        return fallback, tr("원래 분류: {name}").format(name=name)
 
     @Slot(bool, str, result=int)
     @Slot(bool, result=int)
@@ -3543,7 +3723,7 @@ class Backend(QObject):
             months[ym] = months.get(ym, 0) + 1
             added += 1
         if not added:
-            self._set_status("넣을 내역이 없습니다 (모두 이미 있는 내역).")
+            self._set_status(tr("넣을 내역이 없습니다 (모두 이미 있는 내역)."))
             return 0
         self._import, self._import_info = [], {}
         self.importChanged.emit()
@@ -3571,9 +3751,9 @@ class Backend(QObject):
             self._ledger_day = ""
             self._apply_period()
         self._ledger_touched()
-        msg = f"가계부로 {added}건을 가져왔습니다."
+        msg = tr("가계부로 {n}건을 가져왔습니다.").format(n=added)
         if rest:
-            msg += f"  ·  {rest}건은 다른 해에 있습니다 — 해를 바꿔 보세요."
+            msg += "  ·  " + tr("{n}건은 다른 해에 있습니다 — 해를 바꿔 보세요.").format(n=rest)
         self._set_status(msg)
         return added
 
@@ -3614,7 +3794,7 @@ class Backend(QObject):
     def clearBudgets(self) -> None:
         self._ws.ledger.budgets.clear()
         self.budgetsChanged.emit()
-        self._set_status("예산을 모두 지웠습니다.")
+        self._set_status(tr("예산을 모두 지웠습니다."))
 
     @Slot()
     @undoable("실적으로 예산 채우기")
@@ -3622,8 +3802,9 @@ class Backend(QObject):
         """지금 보고 있는 기간에 실제로 쓴 금액(월평균)을 예산으로 채운다."""
         n = self._ws.ledger.budget_from_period(self.ledgerPeriod)
         self.budgetsChanged.emit()
-        self._set_status(f"{self.ledgerPeriodText} 실적으로 예산 {n}개를 채웠습니다."
-                         if n else "채울 지출 기록이 없습니다.")
+        self._set_status(tr("{period} 실적으로 예산 {n}개를 채웠습니다.").format(
+                             period=self.ledgerPeriodText, n=n)
+                         if n else tr("채울 지출 기록이 없습니다."))
 
     # ---- 고정 지출·수입 ----
     @Property("QVariantList", notify=fixedChanged)
@@ -3639,7 +3820,7 @@ class Backend(QObject):
                 "day": f.day, "kind": f.kind, "note": f.note, "pay": f.pay,
                 "start": f.start, "end": f.end, "active": f.active,
                 "made": len(lg.fixed_entries(f.rid)),
-                "periodText": (f.start or "") + " ~ " + (f.end or "계속"),
+                "periodText": (f.start or "") + " ~ " + (f.end or tr("계속")),
             })
         rows.sort(key=lambda r: (r["kind"] != "income", -r["amount"]))
         return rows
@@ -3662,7 +3843,7 @@ class Backend(QObject):
         self.fixedChanged.emit()
         self._ledger_touched()
         if status:
-            self._set_status(status + (f" · 내역 {n}건 적음" if n else ""))
+            self._set_status(status + (" · " + tr("내역 {n}건 적음").format(n=n) if n else ""))
 
     @Slot(str, str, float, int, str, str, str, str, result=str)
     @Slot(str, str, float, int, str, str, str, result=str)
@@ -3680,7 +3861,9 @@ class Backend(QObject):
         f = self._ws.ledger.add_fixed(Fixed(name=name, category=category, amount=amount,
                                             day=day, note=note.strip(), pay=pay.strip(),
                                             start=start[:7], end=end[:7]))
-        self._fixed_touched(f"고정 {'수입' if f.is_income else '지출'} 추가: {f.label} {won(f.amount)}")
+        self._fixed_touched((tr("고정 수입 추가: {label} {amount}") if f.is_income
+                             else tr("고정 지출 추가: {label} {amount}")).format(
+                                 label=tr(f.label), amount=won(f.amount)))
         return ""
 
     @Slot(str, str, str, float, int, str, str, str, str, result=str)
@@ -3701,21 +3884,21 @@ class Backend(QObject):
                                                      note=note.strip(), pay=pay.strip(),
                                                      start=start[:7], end=end[:7]))
         if not ok:
-            return "없는 규칙입니다."
-        self._fixed_touched("고정 항목 수정")
+            return tr("없는 규칙입니다.")
+        self._fixed_touched(tr("고정 항목 수정"))
         return ""
 
     def _check_fixed(self, category: str, amount: float, start: str, end: str) -> str:
         if not category:
-            return "분류를 골라 주세요."
+            return tr("분류를 골라 주세요.")
         if not amount or float(amount) <= 0:
-            return "금액을 넣어 주세요."
+            return tr("금액을 넣어 주세요.")
         s, e = (start or "")[:7], (end or "")[:7]
         for v in (s, e):
             if v and (len(v) != 7 or not v[:4].isdigit() or not v[5:7].isdigit()):
-                return "달은 2026-03 처럼 적어 주세요."
+                return tr("달은 2026-03 처럼 적어 주세요.")
         if s and e and s > e:
-            return "끝나는 달이 시작하는 달보다 앞설 수 없습니다."
+            return tr("끝나는 달이 시작하는 달보다 앞설 수 없습니다.")
         return ""
 
     @Slot(str, result=bool)
@@ -3726,7 +3909,8 @@ class Backend(QObject):
         if f is None:
             return False
         self._ws.ledger.set_fixed_active(rid, not f.active)
-        self._fixed_touched(f"{f.label} 고정 항목을 " + ("다시 돌립니다." if f.active else "쉬게 했습니다."))
+        self._fixed_touched((tr("{label} 고정 항목을 다시 돌립니다.") if f.active
+                             else tr("{label} 고정 항목을 쉬게 했습니다.")).format(label=tr(f.label)))
         return True
 
     @Slot(str, bool, result=int)
@@ -3743,7 +3927,8 @@ class Backend(QObject):
             self._clear_selection()
         self.fixedChanged.emit()
         self._ledger_touched()
-        self._set_status(f"고정 항목 삭제: {label}" + (f" · 내역 {gone}건도 지움" if gone else ""))
+        self._set_status(tr("고정 항목 삭제: {label}").format(label=tr(label))
+                         + (" · " + tr("내역 {n}건도 지움").format(n=gone) if gone else ""))
         return gone
 
     @Slot(int, result=str)
@@ -3751,16 +3936,18 @@ class Backend(QObject):
     def fixedFromEntry(self, row: int) -> str:
         """적어 둔 내역 하나를 고정 항목으로 올린다 (그 달은 이미 적혀 있으니 다음 달부터)."""
         if not (0 <= row < len(self._ws.ledger.entries)):
-            return "없는 내역입니다."
+            return tr("없는 내역입니다.")
         e = self._ws.ledger.entries[row]
         if e.rule:
-            why = "이미 고정 항목이 적어 준 내역입니다."
+            why = tr("이미 고정 항목이 적어 준 내역입니다.")
             self.failed.emit(why)
             return why
         f = self._ws.ledger.add_fixed(Fixed(name=e.name, category=e.category, amount=e.amount,
                                             day=e.day.day, kind=e.kind, note=e.note,
                                             pay=e.pay, start=shift_month(e.ym, 1)))
-        self._fixed_touched(f"고정 항목 등록: {f.label} {won(f.amount)} (매달 {f.day}일)")
+        self._fixed_touched(tr("고정 항목 등록: {label} {amount}").format(
+                                label=tr(f.label), amount=won(f.amount))
+                            + " (" + tr("매달 {day}일").format(day=f.day) + ")")
         return ""
 
     @Slot(result=int)
@@ -3770,9 +3957,9 @@ class Backend(QObject):
         n = self._apply_fixed()
         if n:
             self._fixed_touched("")
-            self._set_status(f"고정 항목으로 내역 {n}건을 적었습니다.")
+            self._set_status(tr("고정 항목으로 내역 {n}건을 적었습니다.").format(n=n))
         else:
-            self._set_status("밀린 고정 항목이 없습니다.")
+            self._set_status(tr("밀린 고정 항목이 없습니다."))
         return n
 
     # ---- 계획 대비 실적 ----
@@ -3864,10 +4051,17 @@ class Backend(QObject):
     @Property("QVariantList", notify=ledgerChanged)
     def overviewMonths(self) -> list[dict]:
         """최근 12개월의 가계부 수입·지출·수지 (오래된 달이 앞)."""
-        rows = self._ws.ledger.recent_months(self.OVERVIEW_MONTHS)
+        rows = self._recent_month_rows()
         this = month_key(date.today())
         for r in rows:
             r["isThis"] = r["ym"] == this
+        return rows
+
+    def _recent_month_rows(self) -> list[dict]:
+        """ledger.recent_months 에 화면 말로 된 달 이름(label)을 얹는다."""
+        rows = self._ws.ledger.recent_months(self.OVERVIEW_MONTHS)
+        for r in rows:
+            r["label"] = _month_short(int(r["ym"][5:7]))
         return rows
 
     @Property("QVariantMap", notify=ledgerChanged)
@@ -3875,7 +4069,7 @@ class Backend(QObject):
         """최근 12개월 가계부 합계와 월평균. 기록이 있는 달만으로 평균을 낸다."""
         yms = self._recent_yms()
         s = self._ws.ledger.range_summary(yms)
-        rows = [r for r in self._ws.ledger.recent_months(self.OVERVIEW_MONTHS) if r["count"] > 0]
+        rows = [r for r in self._recent_month_rows() if r["count"] > 0]
         n = len(rows) or 1
         best = max(rows, key=lambda r: r["net"], default=None)
         worst = min(rows, key=lambda r: r["net"], default=None)
@@ -3893,7 +4087,8 @@ class Backend(QObject):
         """최근 12개월 분류별 합계 [{label, value, share}] — 도넛용."""
         rows = self._ws.ledger.range_by_category(self._recent_yms(), kind)
         total = sum(v for _, v in rows)
-        return [{"label": n, "value": v, "share": (v / total) if total else 0.0}
+        # label 은 보여 주기만 한다 (원래 분류 이름은 name)
+        return [{"name": n, "label": tr(n), "value": v, "share": (v / total) if total else 0.0}
                 for n, v in rows]
 
     @Slot(str, result="QVariantList")
@@ -3926,7 +4121,7 @@ class Backend(QObject):
         this = month_key(date.today())
         rows = []
         for ym, v in zip(yms, values):
-            rows.append({"ym": ym, "label": f"{int(ym[5:7])}월",
+            rows.append({"ym": ym, "label": _month_short(int(ym[5:7])),
                          "income": v if kind == "income" else 0.0,
                          "cost": 0.0 if kind == "income" else v,
                          "net": v if kind == "income" else -v,
@@ -3954,7 +4149,7 @@ class Backend(QObject):
         """이번 달 가계부 {ym, label, income, cost, net, count} 와 계획 대비."""
         ym = month_key(date.today())
         s = self._ws.ledger.summary(ym)
-        return {"ym": ym, "label": f"{int(ym[:4])}년 {int(ym[5:7])}월", **s,
+        return {"ym": ym, "label": tr("{y}년 {m}월").format(y=int(ym[:4]), m=int(ym[5:7])), **s,
                 "vsPlan": self._plan_vs_actual(ym)}
 
     @Slot(result="QVariantList")
@@ -4034,7 +4229,7 @@ class Backend(QObject):
             self.failed.emit(why)
         else:
             self._ledger_touched()
-            self._set_status(f"분류 추가: {name.strip()}")
+            self._set_status(tr("분류 추가: {name}").format(name=name.strip()))
         return why
 
     @Slot(str, result=str)
@@ -4046,7 +4241,7 @@ class Backend(QObject):
             self.failed.emit(why)
         else:
             self._ledger_touched()
-            self._set_status(f"분류 삭제: {name}")
+            self._set_status(tr("분류 삭제: {name}").format(name=name))
         return why
 
     @Property(str, constant=True)
@@ -4071,11 +4266,13 @@ class Backend(QObject):
     @Property(str, notify=ledgerChanged)
     def ledgerPeriodText(self) -> str:
         if not self._ledger_year:
-            return "기록 없음"
-        text = f"{self._ledger_year}년" + ("" if self._ledger_month <= 0 else f" {self._ledger_month}월")
+            return tr("기록 없음")
+        y, m = self._ledger_year, self._ledger_month
+        if m <= 0:
+            return tr("{y}년").format(y=y)
         if len(self.ledgerPeriod) == 10:
-            text += f" {int(self._ledger_day[8:10])}일"
-        return text
+            return tr("{y}년 {m}월 {d}일").format(y=y, m=m, d=int(self._ledger_day[8:10]))
+        return tr("{y}년 {m}월").format(y=y, m=m)
 
     @Property(str, notify=ledgerChanged)
     def ledgerYear(self) -> str:
@@ -4121,7 +4318,7 @@ class Backend(QObject):
             return []
         rows = self._ws.ledger.year_months(self._ledger_year)
         for r in rows:
-            r["label"] = f"{r['month']}월"
+            r["label"] = _month_short(r["month"])
         return rows
 
     @Property("QVariantList", notify=ledgerChanged)
@@ -4134,7 +4331,9 @@ class Backend(QObject):
         """현재 기간의 분류별 합계 [{label, value, share}] (큰 순)."""
         rows = self._ws.ledger.by_category(self.ledgerPeriod, kind if kind in ("income", "cost") else "cost")
         total = sum(v for _, v in rows)
-        return [{"label": n, "value": v, "share": (v / total) if total else 0.0} for n, v in rows]
+        # label 은 보여 주기만 한다 (원래 분류 이름은 name)
+        return [{"name": n, "label": tr(n), "value": v, "share": (v / total) if total else 0.0}
+                for n, v in rows]
 
     @Slot(float, float, int, result="QVariantMap")
     def growthPreview(self, amount: float, growth: float, years: int) -> dict:
@@ -4142,8 +4341,10 @@ class Backend(QObject):
         years = max(1, min(40, int(years)))
         later = max(0.0, amount) * ((1.0 + max(0.0, growth) / 100.0) ** years)
         if growth <= 0 or amount <= 0:
-            return {"amount": amount, "text": "오르지 않습니다"}
-        return {"amount": later, "text": f"{years}년 뒤 {won(later)} (지금보다 +{won(later - amount)})"}
+            return {"amount": amount, "text": tr("오르지 않습니다")}
+        return {"amount": later,
+                "text": tr("{years}년 뒤 {amount} (지금보다 +{diff})").format(
+                    years=years, amount=won(later), diff=won(later - amount))}
 
     @Slot(str, result=str)
     def ledgerKindOf(self, category: str) -> str:
@@ -4163,7 +4364,8 @@ class Backend(QObject):
             self._ledger_year, self._ledger_month = e.year, e.day.month
         self._ledger_model.set_period(self.ledgerPeriod)
         self._ledger_touched()
-        self._set_status(f"가계부 추가: {e.category} {won(e.amount)}")  # noqa: E501
+        self._set_status(tr("가계부 추가: {category} {amount}").format(
+            category=tr(e.category), amount=won(e.amount)))
 
     @Slot(int, str, str, float, str, str, str)
     @Slot(int, str, str, float, str, str)
@@ -4179,7 +4381,7 @@ class Backend(QObject):
                                             rule=old.rule if old else "",
                                             pay=pay.strip())):
             self._ledger_touched()
-            self._set_status("가계부 수정")
+            self._set_status(tr("가계부 수정"))
 
     @Slot(int)
     @undoable("가계부 내역 삭제")
@@ -4188,7 +4390,8 @@ class Backend(QObject):
         if e:
             self._clear_selection()
             self._ledger_touched()
-            self._set_status(f"가계부 삭제: {e.category} {won(e.amount)}")
+            self._set_status(tr("가계부 삭제: {category} {amount}").format(
+                category=tr(e.category), amount=won(e.amount)))
 
     @Slot()
     @undoable("가계부 비우기")
@@ -4196,7 +4399,7 @@ class Backend(QObject):
         self._clear_selection()
         self._ws.ledger.clear()
         self._reset_ledger()
-        self._set_status("가계부를 비웠습니다.")
+        self._set_status(tr("가계부를 비웠습니다."))
 
     def _replace_plan(self, plan: Plan) -> None:
         plan.months = capped_months(plan.months)      # 불러오기·시나리오 갈아타기
