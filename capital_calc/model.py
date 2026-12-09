@@ -1604,21 +1604,25 @@ class Workspace:
 
 
 def sample_plan() -> Plan:
-    """처음 실행 시 보여줄 예시 데이터. 이름은 고른 언어로 (분류는 늘 그대로)."""
-    p = Plan(months=12, target=30_000_000)
-    p.add(Item(tr("보유 현금"), Category.CASH, 20_000_000))
-    p.add(Item(tr("예금 (3.5%)"), Category.BANK, 10_000_000, rate=3.5))
-    p.add(Item(tr("청년도약계좌"), Category.SAVING, 200_000, rate=3.0, support=300_000, locked=True,
+    """처음 실행 시 보여줄 예시 데이터. 이름은 고른 언어로 (분류는 늘 그대로).
+
+    금액은 원화 기준으로 적고 `sample_amount()` 로 **지금 통화의 크기**로 바꾼다 —
+    영어·달러로 시작하면 월급이 $2,000,000 이 아니라 $4,000 이다."""
+    from .i18n import sample_amount as a
+    p = Plan(months=12, target=a(30_000_000))
+    p.add(Item(tr("보유 현금"), Category.CASH, a(20_000_000)))
+    p.add(Item(tr("예금 (3.5%)"), Category.BANK, a(10_000_000), rate=3.5))
+    p.add(Item(tr("청년도약계좌"), Category.SAVING, a(200_000), rate=3.0, support=a(300_000), locked=True,
                start_date=p.start_date, end_date=add_months(p.basis, 60).isoformat()))
-    p.add(Item(tr("전셋집"), Category.DEPOSIT, 10_000_000, housing_type="banjeonse",
+    p.add(Item(tr("전셋집"), Category.DEPOSIT, a(10_000_000), housing_type="banjeonse",
                end_date=add_months(p.basis, 24).isoformat()))
-    p.add(Item(tr("전셋집 월세"), Category.RENT, 500_000,
+    p.add(Item(tr("전셋집 월세"), Category.RENT, a(500_000),
                end_date=add_months(p.basis, 24).isoformat()))
-    p.add(Item(tr("관리비"), Category.MAINT, 100_000))
-    p.add(Item(tr("생활비 (식비·통신)"), Category.FIXED, 800_000))
-    p.add(Item(tr("신용대출 (5%)"), Category.LOAN, 5_000_000, rate=5.0, start_date=p.start_date))
-    p.add(Item(tr("급여"), Category.INCOME, 2_000_000, start_date=p.start_date, growth=3.0))
-    p.add(Item(tr("성과급"), Category.INCOME_ONCE, 3_000_000, start_date=add_months(p.basis, 6).isoformat()))
+    p.add(Item(tr("관리비"), Category.MAINT, a(100_000)))
+    p.add(Item(tr("생활비 (식비·통신)"), Category.FIXED, a(800_000)))
+    p.add(Item(tr("신용대출 (5%)"), Category.LOAN, a(5_000_000), rate=5.0, start_date=p.start_date))
+    p.add(Item(tr("급여"), Category.INCOME, a(2_000_000), start_date=p.start_date, growth=3.0))
+    p.add(Item(tr("성과급"), Category.INCOME_ONCE, a(3_000_000), start_date=add_months(p.basis, 6).isoformat()))
     return p
 
 

@@ -810,21 +810,22 @@ class Ledger:
 
 
 def sample_ledger(basis: date | None = None) -> Ledger:
-    """예시 데이터용 가계부 — 최근 두 달치."""
+    """예시 데이터용 가계부 — 최근 두 달치. 금액은 sample_plan 처럼 지금 통화의 크기로."""
+    from .i18n import sample_amount as a
     b = basis or date.today()
     y, m = b.year, b.month
     prev_y, prev_m = (y, m - 1) if m > 1 else (y - 1, 12)
     lg = Ledger()
     for yy, mm in ((prev_y, prev_m), (y, m)):
-        lg.add(Entry(f"{yy:04d}-{mm:02d}-25", "급여", 2_000_000, tr("회사"), pay="계좌이체"))
-        lg.add(Entry(f"{yy:04d}-{mm:02d}-05", "월세", 500_000, tr("월세"), pay="자동이체"))
-        lg.add(Entry(f"{yy:04d}-{mm:02d}-05", "관리비", 100_000, tr("관리비"), pay="자동이체"))
-        lg.add(Entry(f"{yy:04d}-{mm:02d}-07", "식비", 420_000, tr("장보기·외식"), pay="카드"))
-        lg.add(Entry(f"{yy:04d}-{mm:02d}-12", "통신", 88_000, tr("휴대폰"), pay="자동이체"))
-        lg.add(Entry(f"{yy:04d}-{mm:02d}-15", "교통", 110_000, tr("대중교통"), pay="카드"))
-        lg.add(Entry(f"{yy:04d}-{mm:02d}-20", "문화/여가", 95_000, tr("영화·구독"), pay="간편결제"))
-    lg.add(Entry(f"{y:04d}-{m:02d}-10", "상여금", 500_000, tr("성과급")))
+        lg.add(Entry(f"{yy:04d}-{mm:02d}-25", "급여", a(2_000_000), tr("회사"), pay="계좌이체"))
+        lg.add(Entry(f"{yy:04d}-{mm:02d}-05", "월세", a(500_000), tr("월세"), pay="자동이체"))
+        lg.add(Entry(f"{yy:04d}-{mm:02d}-05", "관리비", a(100_000), tr("관리비"), pay="자동이체"))
+        lg.add(Entry(f"{yy:04d}-{mm:02d}-07", "식비", a(420_000), tr("장보기·외식"), pay="카드"))
+        lg.add(Entry(f"{yy:04d}-{mm:02d}-12", "통신", a(88_000), tr("휴대폰"), pay="자동이체"))
+        lg.add(Entry(f"{yy:04d}-{mm:02d}-15", "교통", a(110_000), tr("대중교통"), pay="카드"))
+        lg.add(Entry(f"{yy:04d}-{mm:02d}-20", "문화/여가", a(95_000), tr("영화·구독"), pay="간편결제"))
+    lg.add(Entry(f"{y:04d}-{m:02d}-10", "상여금", a(500_000), tr("성과급")))
     for c, v in (("식비", 400_000), ("월세", 500_000), ("관리비", 100_000), ("교통", 100_000),
                  ("통신", 90_000), ("문화/여가", 80_000)):
-        lg.set_budget(c, v)
+        lg.set_budget(c, a(v))
     return lg

@@ -332,6 +332,25 @@ def test_sample_data_is_built_in_the_chosen_language():
         i18n.set_language("ko")
 
 
+def test_sample_amounts_follow_the_currency_size():
+    """예시 금액은 지금 통화에서 그럴듯한 크기 — 달러로 월급 $2,000,000 이 나오면 안 된다.
+    원화(기본)는 그대로라 원화 예시 데이터는 예전과 같다."""
+    from capital_calc.ledger import sample_ledger
+    from capital_calc.model import Category, sample_plan
+    try:
+        assert i18n.currency() == "KRW"
+        salary = lambda p: next(it for it in p.items if it.category == Category.INCOME).amount
+        assert salary(sample_plan()) == 2_000_000
+        i18n.set_currency("USD")
+        p = sample_plan()
+        assert salary(p) == 4_000 and p.target == 60_000
+        assert max(e.amount for e in sample_ledger(p.basis).entries) == 4_000
+        i18n.set_currency("JPY")
+        assert salary(sample_plan()) == 200_000
+    finally:
+        i18n.set_currency("KRW")
+
+
 def test_backend_language_change_leaves_the_currency_alone():
     """언어는 언어만 바꾼다 — 원화로 쓰던 계획은 영어·일본어 화면에서도 원화다.
     통화는 설정(기준 통화)과 항목에서만 바꾼다."""

@@ -97,6 +97,10 @@ def main() -> int:
     if args.no_group:
         backend.groupByCategory = False
 
+    if args.screenshot and not (args.ledger or args.ledger_dialog or args.budget_dialog):
+        # 창 상태(QSettings)가 지난번 화면을 되살린다 — 바로 앞에 --ledger 로 찍었으면
+        # '계획' 스크린샷에 가계부가 찍힌다. 찍을 때는 계획 화면으로 못 박는다.
+        engine.rootObjects()[0].setProperty("mode", "plan")
     if args.ledger:
         engine.rootObjects()[0].setProperty("mode", "ledger")
     if args.ledger_dialog:

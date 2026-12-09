@@ -67,7 +67,7 @@ Partner Center → 앱 → 제출 → **스토어 목록(Store listings)** → �
 
 ※ 이 앱의 계산은 입력한 값에 따른 예상치이며, 투자·금융 상품에 대한 조언이 아닙니다.
 
-### 이 버전의 새로운 기능 (What's new, 1500자) — 0.29.1
+### 이 버전의 새로운 기능 (What's new, 1500자) — 0.29.2
 • 영어·일본어·스페인어·프랑스어·러시아어로 볼 수 있습니다 (⚙ 설정 옆 언어 단추). 화면·알림·엑셀·PDF 까지 바뀝니다.
 • 항목마다 통화를 고를 수 있습니다 — 해외에서 받는 달러 급여도 원화 계획에 넣고, 환율은 직접 적습니다 (⚙ 설정 → 환율). 목록의 통화 단추로 바꾸면 금액도 환산되고, 시나리오마다 환율을 달리해 견줄 수 있습니다.
 • 설정을 맨 위 줄 왼쪽의 '⚙ 설정' 단추로 옮겼습니다.
@@ -147,7 +147,7 @@ Everything you enter stays on your PC.
 
 The figures are projections based on what you enter, not investment or financial advice.
 
-### What's new in this version — 0.29.1
+### What's new in this version — 0.29.2
 • The app is now available in English, Japanese, Spanish, French and Russian (language button
   next to ⚙ Settings) — screens, messages, Excel and PDF exports.
 • Each item can have its own currency (KRW, USD, EUR, JPY, GBP, RUB) — e.g. a salary paid in

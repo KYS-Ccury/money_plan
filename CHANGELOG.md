@@ -15,6 +15,40 @@ apart.
 
 ---
 
+## 0.29.2 — 2026-12-09
+
+Store screenshots: sample data in a sensible size for the currency, and the plan
+screenshot really shows the plan.
+
+스토어 스크린샷용: 예시 금액이 통화에 맞는 크기로 나오고, 계획 스크린샷에 계획
+화면이 찍힙니다.
+
+### Fixed
+
+- `sample_plan()` / `sample_ledger()` used won amounts whatever the currency. A new
+  data file starts in the language's default currency, so the English sample had
+  a $2,000,000 salary and a $1,313,000 monthly budget. Amounts now go through
+  `i18n.sample_amount()`, which scales by `SAMPLE_SCALE` (KRW 1, USD/EUR 0.002,
+  GBP 0.0015, JPY 0.1, RUB 0.06 — living-cost size, not exchange rates) and
+  rounds. Every amount gets the same factor, so ratios like goal progress don't
+  change; the won sample is unchanged.
+- `main.py --screenshot` without `--ledger` could capture the ledger:
+  `Main.qml` restores `mode` from the saved window state, and the previous
+  `--ledger` run had saved "ledger". Screenshot runs now set `mode` to "plan"
+  unless a ledger flag is given.
+
+### 고친 것
+
+- `sample_plan()`·`sample_ledger()` 가 통화와 상관없이 원화 금액을 썼다. 새 데이터
+  파일은 그 언어의 기본 통화로 시작하므로 영어 예시에서 월급이 $2,000,000, 한 달
+  예산이 $1,313,000 이었다. 이제 `i18n.sample_amount()` 를 거쳐 `SAMPLE_SCALE`
+  (원 1, 달러·유로 0.002, 파운드 0.0015, 엔 0.1, 루블 0.06 — 환율이 아니라 생활비
+  크기)만큼 곱하고 반올림한다. 모든 금액에 같은 배수라 목표 달성률 같은 비율은
+  그대로이고, 원화 예시는 예전과 같다.
+- `main.py --screenshot` 을 `--ledger` 없이 돌려도 가계부가 찍힐 수 있었다.
+  `Main.qml` 이 창 상태에 저장된 `mode` 를 되살리는데, 바로 앞의 `--ledger` 실행이
+  "ledger" 를 저장해 두었다. 스크린샷 실행은 가계부 옵션이 없으면 `mode` 를 "plan" 으로 둔다.
+
 ## 0.29.1 — 2026-12-09
 
 Fixes the item list header that 0.29.0 made too wide for narrow windows.

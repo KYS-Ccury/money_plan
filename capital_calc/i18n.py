@@ -144,6 +144,18 @@ def currency() -> str:
     return _currency
 
 
+# 예시 데이터의 원화 금액을 그 통화에서 그럴듯한 크기로 바꾸는 배수.
+# 환율이 아니라 '생활비 감각' 이다 — 월급 200만 원이 $2,000,000 으로 나오면 안 된다.
+SAMPLE_SCALE = {"KRW": 1, "JPY": 0.1, "USD": 0.002, "EUR": 0.002, "GBP": 0.0015, "RUB": 0.06}
+
+
+def sample_amount(won_amount: float) -> float:
+    """예시 데이터용: 원화 금액 → 지금 통화의 비슷한 크기 (위 배수, 깔끔하게 반올림)."""
+    v = won_amount * SAMPLE_SCALE.get(_currency, 1)
+    step = 10 if v >= 100 else 1
+    return float(round(v / step) * step)
+
+
 def set_currency(code: str) -> bool:
     """통화를 바꾼다. 바뀌었으면 True. 모르는 코드는 무시한다."""
     global _currency
