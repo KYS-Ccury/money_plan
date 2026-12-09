@@ -15,6 +15,67 @@ apart.
 
 ---
 
+## 0.29.0 — 2026-12-09
+
+Change one item's currency straight from the list; the amount is converted when
+both rates are known.
+
+목록에서 항목 하나의 통화를 바로 바꿉니다. 두 환율을 다 알면 금액도 환산합니다.
+
+### Added
+
+- **Currency button on each item row** (`qml/ItemListPane.qml`, objectName
+  `itemCurrencyButton`, next to the amount): shows the item's currency (dim base
+  code, bold when foreign) and opens a menu of currencies for **that item only**.
+  The base currency (`Workspace.currency`, ⚙ 설정 → 기준 통화) is untouched.
+- `Backend.setItemCurrency(row, code)` (`@undoable("항목 통화 바꾸기")`). With
+  both rates known it stores `Item.converted(old_rate / new_rate)` — 1,380,000원
+  at 1 USD = 1,380 becomes $1,000 and the plan totals don't move. With a missing
+  rate it only relabels the item and says so in the status line. Choosing the base
+  currency stores `""`.
+- Item dialog: picking another currency in the combo (`changeCurrency()`) converts
+  the typed amount and support the same way; before 0.29.0 the numbers stayed and
+  only the unit changed.
+
+### Fixed
+
+- Item list columns drifted away from their headers on wide windows. Every
+  `Layout.fillWidth` cell in the row delegate has a `maximumWidth`, so once all of
+  them were full Qt spread the leftover width **between** the cells, while the
+  header row gave it all to "금액" — amount, rate and per-month ended up mid-row
+  under no header. The row now has a filler `Item { Layout.fillWidth: true }` after
+  the category chip. The header's spacer for the row buttons was 104/56 against the
+  row's 160/96, so the headers also sat 56 px to the right; both now match, as do
+  the rate column (60) and the new currency button slot (36).
+- Russian "연이율" was "Годовая ставка", shrunk to ~8 px by `HorizontalFit` in the
+  60 px header; now "Ставка".
+
+### 더한 것
+
+- **항목 줄마다 통화 단추** (`qml/ItemListPane.qml`, objectName `itemCurrencyButton`,
+  금액 옆) — 그 항목의 통화를 보여 주고(기준 통화는 흐리게, 다른 통화는 굵게),
+  누르면 **그 항목만** 바꾸는 메뉴. 기준 통화(`Workspace.currency`, ⚙ 설정 →
+  기준 통화)는 그대로.
+- `Backend.setItemCurrency(row, code)` (`@undoable("항목 통화 바꾸기")`). 두 환율을
+  다 알면 `Item.converted(앞 환율 / 새 환율)` 을 넣는다 — 1 USD = 1,380 일 때
+  1,380,000원이 $1,000 이 되고 계획 합계는 그대로. 환율이 없으면 통화만 바꾸고
+  상태 줄에 알린다. 기준 통화를 고르면 `""` 로 저장.
+- 항목 대화상자에서 통화를 바꾸면(`changeCurrency()`) 적어 둔 금액·지원금도 같은
+  식으로 환산한다. 0.28.0 까지는 숫자는 그대로이고 단위만 바뀌었다.
+
+### 고친 것
+
+- 넓은 창에서 항목 줄의 칸이 머리글과 어긋났다. 줄 델리게이트의 `Layout.fillWidth`
+  칸마다 `maximumWidth` 가 있어서, 다 차고 나면 Qt 가 남는 폭을 칸 **사이**에 나눠
+  넣었다 — 머리글 줄은 '금액' 칸이 다 받으므로 금액·연이율·월 환산이 줄 가운데로
+  떠 있었다. 분류 칩 뒤에 남는 폭을 받는 `Item { Layout.fillWidth: true }` 를 넣었다.
+  머리글 끝의 단추 자리도 104/56 이라 줄의 160/96 보다 좁아 머리글이 56px 오른쪽에
+  있었다 — 같게 맞추고, 연이율 칸(60)과 새 통화 단추 자리(36)도 맞췄다.
+- 러시아어 '연이율' 이 "Годовая ставка" 라 60px 머리글에서 `HorizontalFit` 으로
+  8px 가까이 줄었다 → "Ставка".
+
+---
+
 ## 0.28.0 — 2026-12-09
 
 Per-item currencies with exchange rates you set yourself, settings moved to a

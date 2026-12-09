@@ -105,5 +105,7 @@
   "환율: 1 {cur} = {rate}": "Exchange rate: 1 {cur} = {rate}",
   "{cur} 환율을 지웠습니다": "Removed the {cur} rate",
   "{cur} 환율을 정하지 않아 '{name}' 은 계산에서 빠집니다. 설정 → 환율에서 넣으세요.": "No {cur} rate set, so '{name}' is left out of the calculation. Add it under Settings → Exchange rates.",
-  "{cur} 환율을 정하지 않았습니다": "No {cur} rate set"
+  "{cur} 환율을 정하지 않았습니다": "No {cur} rate set",
+  "'{name}' → {cur}  ({amount})": "'{name}' → {cur}  ({amount})",
+  "'{name}' 의 통화를 {cur} 로 바꿨습니다. 환율이 없어 금액은 그대로입니다 — 설정 → 환율에서 넣으세요.": "Changed '{name}' to {cur}. No rate set, so the amount is unchanged — add it under Settings → Exchange rates."
 }

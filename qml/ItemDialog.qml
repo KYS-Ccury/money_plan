@@ -60,6 +60,16 @@ Popup {
     readonly property real rateValue: parseFloat(rateField.text.replace(",", ".")) || 0
     // 이 대화상자 안의 돈은 그 항목의 통화로 적는다
     function money(v, rev) { return backend.wonIn(v, dlg.currency, backend.uiRev) }
+    // 고르는 통화를 바꿨다 — 두 환율을 다 알면 금액·지원금도 그 통화로 환산한다
+    function changeCurrency(c) {
+        var from = backend.rateOf(dlg.currency), to = backend.rateOf(c || "")
+        if (from > 0 && to > 0) {
+            var f = from / to
+            dlg.amount = Math.round(dlg.amount * f * 100) / 100
+            dlg.support = Math.round(dlg.support * f * 100) / 100
+        }
+        setItemCurrency(c)
+    }
     function setItemCurrency(c) {
         dlg.currency = c || ""
         curBox.currentIndex = Math.max(0, curBox.indexOfValue(dlg.currency))
@@ -445,7 +455,7 @@ Popup {
                             if (l[i].code !== base) out.push({ v: l[i].code, t: l[i].code + "  " + l[i].symbol })
                         return out
                     }
-                    onActivated: dlg.setItemCurrency(curBox.currentValue)
+                    onActivated: dlg.changeCurrency(curBox.currentValue)
                 }
                 Text {
                     visible: dlg.currency !== ""

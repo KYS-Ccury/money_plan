@@ -105,5 +105,7 @@
   "환율: 1 {cur} = {rate}": "Taux de change : 1 {cur} = {rate}",
   "{cur} 환율을 지웠습니다": "Taux {cur} supprimé",
   "{cur} 환율을 정하지 않아 '{name}' 은 계산에서 빠집니다. 설정 → 환율에서 넣으세요.": "Aucun taux pour {cur} : « {name} » est exclu du calcul. Ajoutez-le dans Réglages → Taux de change.",
-  "{cur} 환율을 정하지 않았습니다": "Aucun taux pour {cur}"
+  "{cur} 환율을 정하지 않았습니다": "Aucun taux pour {cur}",
+  "'{name}' → {cur}  ({amount})": "« {name} » → {cur}  ({amount})",
+  "'{name}' 의 통화를 {cur} 로 바꿨습니다. 환율이 없어 금액은 그대로입니다 — 설정 → 환율에서 넣으세요.": "« {name} » est maintenant en {cur}. Pas de taux : le montant reste inchangé — ajoutez-le dans Réglages → Taux de change."
 }

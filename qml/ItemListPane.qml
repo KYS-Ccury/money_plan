@@ -112,6 +112,28 @@ Card {
     // 팝업은 이 부품이 들고 있는다 — 그래야 본 창에 있든 따로 띄운 창에 있든
     // 같은 몸짓으로 움직인다 (창마다 제 팝업이 뜬다).
     ItemDialog { id: itemDialog }
+    // 항목 하나의 통화 (줄의 통화 단추가 연다)
+    Menu {
+        id: itemCurMenu
+        property int row: -1
+        property string current: ""
+        MenuItem {
+            text: (itemCurMenu.current === "" ? "●  " : "○  ") + qsTr("기준 통화 (%1)").arg(backend.currency)
+            onTriggered: backend.setItemCurrency(itemCurMenu.row, "")
+        }
+        MenuSeparator {}
+        Repeater {
+            model: backend.currencies
+            delegate: MenuItem {
+                required property var modelData
+                visible: modelData.code !== backend.currency
+                height: visible ? implicitHeight : 0
+                text: (itemCurMenu.current === modelData.code ? "●  " : "○  ")
+                      + modelData.code + "  " + modelData.symbol
+                onTriggered: backend.setItemCurrency(itemCurMenu.row, modelData.code)
+            }
+        }
+    }
     ConfirmDialog {
         id: deleteDialog
         property int row: -1
@@ -349,12 +371,13 @@ Card {
             Text { text: qsTr("이름"); color: Theme.textDim; font.pixelSize: 12; Layout.preferredWidth: 180 }
             Text { text: qsTr("분류"); color: Theme.textDim; font.pixelSize: 12; Layout.preferredWidth: 110 }
             Text { text: qsTr("금액"); color: Theme.textDim; font.pixelSize: 12; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
+            Item { implicitWidth: 36; Layout.preferredWidth: 36 }      // 줄의 통화 단추 자리
             Text {
                 text: qsTr("연이율"); color: Theme.textDim; font.pixelSize: 12
                 fontSizeMode: Text.HorizontalFit; minimumPixelSize: 8; elide: Text.ElideRight
                 // 줄과 같은 눈금 (줄 폭 = 목록 폭 − 14)
                 visible: list.width > 614 && !pane.futureOpen
-                Layout.preferredWidth: 64; horizontalAlignment: Text.AlignRight
+                Layout.preferredWidth: 60; horizontalAlignment: Text.AlignRight
             }
             Text { text: qsTr("월 환산"); color: Theme.textDim; font.pixelSize: 12; Layout.preferredWidth: 150; horizontalAlignment: Text.AlignRight }
             Text {
@@ -368,7 +391,8 @@ Card {
                 text: qsTr("달라지는 만큼"); color: Theme.textDim; font.pixelSize: 12
                 Layout.preferredWidth: 104; horizontalAlignment: Text.AlignRight
             }
-            Item { Layout.preferredWidth: list.width > 614 ? 104 : 56 }
+            // 줄 끝 단추 칸(⏸ ▤ ▲ ▼ ✕)과 같은 폭 — 다르면 금액·연이율·월 환산이 머리글과 어긋난다
+            Item { Layout.preferredWidth: list.width > 614 ? 160 : 96 }
         }
         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.cardBorder }
         ListView {
@@ -511,6 +535,7 @@ Card {
                 required property bool asAsset    // 보증금을 자산으로 보는가
                 required property string page     // 어느 장에 있는 항목인가
                 required property string warn     // 줄에 띄울 경고 ("" = 없음)
+                required property string currency // 항목 통화 ("" = 기준 통화)
                 // 접힌 분류의 줄은 목록에서 빼지 않고 높이만 0 으로 접는다
                 // (빼 버리면 그 분류의 섹션 헤더까지 사라져 다시 펼 수가 없다)
                 property bool folded: backend.groupByCategory && backend.isGroupCollapsed(rowItem.categoryIndex)
@@ -616,6 +641,10 @@ Card {
                             horizontalAlignment: Text.AlignHCenter
                         }
                     }
+                    // 남는 폭은 여기서 받는다 — 없으면 칸들이 다 최대 폭에 닿은 넓은 창에서
+                    // Qt 가 남는 폭을 칸 사이마다 나눠 넣어, 금액·연이율·월 환산이 머리글과
+                    // 어긋나 줄 가운데로 흩어진다 (머리글은 '금액' 칸이 남는 폭을 받는다).
+                    Item { Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: 0 }
                     Text {
                         text: rowItem.amountText; color: Theme.text; font.pixelSize: 14
                         Layout.fillWidth: true
@@ -624,6 +653,38 @@ Card {
                         Layout.maximumWidth: 120
                         horizontalAlignment: Text.AlignRight
                         elide: Text.ElideLeft          // 금액은 뒷자리가 중요하다
+                    }
+                    // ── 이 항목의 통화 — 누르면 이 항목만 다른 통화로 (환율이 있으면 금액도 환산) ──
+                    Rectangle {
+                        objectName: "itemCurrencyButton"
+                        // 폭은 고정 — 머리글의 같은 자리(36)와 맞아야 칸이 줄을 선다
+                        implicitWidth: 36
+                        Layout.preferredWidth: 36
+                        implicitHeight: 20
+                        radius: 10
+                        color: curHover.hovered ? Theme.rowHover
+                             : (rowItem.currency !== "" ? Theme.accentSoft : "transparent")
+                        border.width: 1
+                        border.color: Theme.cardBorder
+                        Text {
+                            id: curText
+                            anchors.centerIn: parent
+                            text: rowItem.currency !== "" ? rowItem.currency : backend.currency
+                            color: rowItem.currency !== "" ? Theme.text : Theme.textDim
+                            font.pixelSize: 10
+                            font.bold: rowItem.currency !== ""
+                        }
+                        HoverHandler { id: curHover }
+                        TapHandler {
+                            onTapped: {
+                                itemCurMenu.row = rowItem.sourceRow
+                                itemCurMenu.current = rowItem.currency
+                                itemCurMenu.popup()
+                            }
+                        }
+                        ToolTip.visible: curHover.hovered
+                        ToolTip.delay: 400
+                        ToolTip.text: qsTr("이 항목의 통화 바꾸기 — 환율이 있으면 금액도 환산합니다")
                     }
                     Text {
                         text: rowItem.rateText; color: Theme.textDim; font.pixelSize: 13

@@ -40,5 +40,6 @@
   "아래로": "Descendre",
   "'%1' 항목을 삭제할까요?": "Supprimer l'élément « %1 » ?",
   "항목이 없습니다.  ＋ 항목 추가 를 눌러 시작하세요.": "Aucun élément.  Cliquez sur ＋ Ajouter un élément pour commencer.",
-  "행 더블클릭: 수정   ⏸: 잠시 끄기   ▤: 가계부에 기록   ▲▼: 순서   ✕: 삭제": "Double-clic sur une ligne : modifier   ⏸ : désactiver   ▤ : enregistrer dans les comptes   ▲▼ : ordre   ✕ : supprimer"
+  "행 더블클릭: 수정   ⏸: 잠시 끄기   ▤: 가계부에 기록   ▲▼: 순서   ✕: 삭제": "Double-clic sur une ligne : modifier   ⏸ : désactiver   ▤ : enregistrer dans les comptes   ▲▼ : ordre   ✕ : supprimer",
+  "이 항목의 통화 바꾸기 — 환율이 있으면 금액도 환산합니다": "Changer la devise de cet élément — le montant est converti si les taux sont définis"
 }

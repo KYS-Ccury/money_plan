@@ -183,6 +183,35 @@ def test_backend_switching_base_to_the_item_currency_normalizes_it():
     assert b.currency == "KRW" and b.itemCurrency(0) == "USD"
 
 
+def test_backend_set_item_currency_converts_the_amount_when_rates_are_known():
+    """목록의 통화 단추: 항목 하나만 바꾼다. 환율을 알면 금액도 환산한다."""
+    b = _backend()
+    b.addItem("월급", 4, 1_380_000, 0, True)
+    b.addItem("다른 항목", 0, 500, 0, True)
+    b.setRate("USD", 1380)
+    assert b.setItemCurrency(0, "USD")
+    it = b._plan.items[0]
+    assert it.currency == "USD" and round(it.amount, 2) == 1_000
+    assert b._plan.items[1].currency == ""             # 다른 항목은 그대로
+    assert b.currency == "KRW"                         # 기준 통화도 그대로
+    assert round(b._plan.monthly_income_at(0)) == 1_380_000   # 계산 결과는 같다
+    assert b.setItemCurrency(0, "KRW")                 # 기준 통화로 되돌리면 다시 원화
+    assert b._plan.items[0].currency == "" and round(b._plan.items[0].amount) == 1_380_000
+    b.undo()
+    assert b._plan.items[0].currency == "USD"
+
+
+def test_backend_set_item_currency_without_rate_keeps_the_number():
+    b = _backend()
+    b.addItem("해외 급여", 4, 3_000, 0, True)
+    assert b.setItemCurrency(0, "EUR")
+    it = b._plan.items[0]
+    assert it.currency == "EUR" and it.amount == 3_000
+    assert b.unratedCount == 1 and "환율" in b.status
+    assert not b.setItemCurrency(0, "EUR")             # 같으면 아무 일 없음
+    assert not b.setItemCurrency(5, "USD")             # 없는 줄
+
+
 def test_backend_previews_use_the_item_currency():
     b = _backend()
     assert "$" in b.loanPreview(10_000, 5.0, "bullet", "2026-01-01", "2027-01-01", 0, "USD")["text"]

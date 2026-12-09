@@ -114,5 +114,6 @@
   "항목 끄기/켜기": "Apagar/encender elemento",
   "항목 순서 바꾸기": "Reordenar elementos",
   "항목 전체 삭제": "Eliminar todos los elementos",
-  "환율 바꾸기": "Cambiar tipo de cambio"
+  "환율 바꾸기": "Cambiar tipo de cambio",
+  "항목 통화 바꾸기": "Cambiar moneda del elemento"
 }

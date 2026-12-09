@@ -1093,6 +1093,41 @@ class Backend(QObject):
             return 1.0
         return float(self._plan.rates.get(code, 0.0) or 0.0)
 
+    @Slot(int, str, result=bool)
+    @undoable("항목 통화 바꾸기")
+    def setItemCurrency(self, row: int, code: str) -> bool:
+        """항목 하나만 다른 통화로 (기준 통화 전체를 바꾸는 setCurrency 와 다르다).
+
+        두 통화의 환율을 다 알면 **금액도 환산**한다 — 1,380,000원 → $1,000.
+        하나라도 모르면 숫자는 그대로 두고 통화만 바꾼 뒤 환율을 넣으라고 알린다."""
+        items = self._plan.items
+        if not (0 <= row < len(items)):
+            return False
+        code = (code or "").strip().upper()
+        target = "" if code in ("", self._ws.currency) else code
+        if target and target not in i18n.CURRENCY_CODES:
+            return False
+        it = items[row]
+        if it.currency == target:
+            return False
+        old_r, new_r = self._plan.rate_for(it.currency), self._plan.rate_for(target)
+        label = target or self._ws.currency
+        if old_r and new_r:
+            new = it.converted(old_r / new_r)          # 금액 칸을 모두 환산한 사본
+            new.currency = target
+            self._items.update(row, new)
+            with i18n.using_currency(target):
+                amount = won(new.amount)
+            self._set_status(tr("'{name}' → {cur}  ({amount})").format(
+                name=it.name, cur=label, amount=amount))
+        else:
+            it.currency = target
+            self._items.update(row, it)
+            self._set_status(tr("'{name}' 의 통화를 {cur} 로 바꿨습니다. 환율이 없어 금액은 그대로입니다 — "
+                                "설정 → 환율에서 넣으세요.").format(name=it.name, cur=label))
+        self._after_rates()
+        return True
+
     @Slot(int, result=str)
     def itemCurrency(self, row: int) -> str:
         items = self._plan.items
