@@ -3,7 +3,7 @@
 스토어 주소: https://apps.microsoft.com/detail/9NFQ00QTZSWL
 
 올리기 전에 확인할 것
-- 0.29.2 가 스토어에 게시된 뒤에 올린다 (새 기능이 보이도록).
+- 0.30.0 이 스토어에 게시된 뒤에 올린다 (0.29.2 는 스토어판이 켜지지 않는다).
 - 게시판마다 자기 홍보 규칙이 다르다. 공지를 먼저 읽고, '직접 만든 것'·'사용기' 같은 맞는 게시판에 올린다.
 - 화면은 `image/store/ko/1_plan.png`, `image/store/ko/2_ledger.png` 를 붙인다
   (영어 글은 `image/store/en/`). 실제 내 데이터가 담긴 화면은 쓰지 않는다.
@@ -14,13 +14,13 @@
 ## 1. 커뮤니티용 (클리앙 '직접 만든 것', 뽐뿌 재테크, 재테크 카페 등)
 
 ### 제목
-전셋돈이 언제 모이는지 궁금해서 계산기를 직접 만들었습니다 (무료, 윈도우)
+목돈이 언제 모이는지 궁금해서 계산기를 직접 만들었습니다 (무료, 윈도우)
 
 ### 본문
-안녕하세요. 이사 준비를 하면서 "보증금이 정확히 몇 월에 모이지?", "대출을 끼면 중간에 돈이
-마이너스 나는 달은 없나?" 가 궁금했는데, 엑셀로 하다 보니 적금 만기·대출 상환·월세·관리비가
-섞이면서 금방 엉키더라고요. 그래서 이걸 계산해 주는 프로그램을 만들어 Microsoft Store 에
-올렸습니다. 무료이고 광고도 없습니다.
+안녕하세요. 결혼 자금이나 내 집 마련처럼 언젠가 목돈이 필요할 때 "지금처럼 모으면 정확히
+몇 년 몇 월에 그 돈이 되지?" 가 늘 궁금했습니다. 그런데 적금 만기, 대출 상환, 월세, 월급 인상까지
+넣어서 따져 보려니 계산이 금방 복잡해지더라고요. 그래서 이걸 계산해 주는 프로그램을 만들어
+Microsoft Store 에 올렸습니다. 무료이고 광고도 없습니다.
 
 **무엇을 하는 프로그램인가**
 - 현금, 예금, 적금, 대출, 월세, 관리비, 보증금, 월급, 한 번 들어오고 나가는 돈을 항목으로 넣으면
@@ -65,7 +65,7 @@ https://apps.microsoft.com/detail/9NFQ00QTZSWL
 ## 2. 블로그용 (네이버 블로그, 티스토리) — 검색으로 들어오는 사람을 위한 사용법 글
 
 ### 제목
-목표 금액 언제 모일까? 무료 자산 계산기로 전세 보증금 모으는 날짜 계산하기
+목표 금액 언제 모일까? 무료 자산 계산기로 목돈 모으는 날짜 계산하기
 
 ### 본문 구성 (화면 캡처를 사이사이에 넣는다)
 1. **이런 분께** — 전세·청약·결혼 자금처럼 목표 금액이 있고, 대출·적금·월세가 섞여서
@@ -92,9 +92,10 @@ https://apps.microsoft.com/detail/9NFQ00QTZSWL
 I built a free, offline Windows app that tells you *when* you'll reach a savings goal
 
 ### Body
-I wanted to know which month I'd actually have enough for a housing deposit — with savings
-maturing, a loan being repaid and rent going out at the same time. Spreadsheets got messy fast,
-so I built Capital Calculator and put it on the Microsoft Store. It's free, with no ads.
+I always wanted to know *which month* I'd actually have enough saved for a big goal — a wedding,
+a home — if I kept going the way I was. Once savings plans maturing, loan repayments, rent and pay
+raises were all in the picture, the math got complicated fast, so I built Capital Calculator and
+put it on the Microsoft Store. It's free, with no ads.
 
 **What it does**
 - Add cash, deposits, savings plans, loans, rent, deposits, salary and one-off income/expenses.
