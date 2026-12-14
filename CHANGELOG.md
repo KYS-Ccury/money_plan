@@ -15,6 +15,73 @@ apart.
 
 ---
 
+## 0.30.0 — 2026-12-09
+
+The Store build starts again, and the app asks — once in a while — for a Store
+rating.
+
+스토어로 깐 앱이 다시 켜지고, 가끔 스토어 별점을 부탁합니다.
+
+### Fixed
+
+- The Store (MSIX) install closed half a second after launch with no window and
+  exit code 1. `QQmlApplicationEngine` failed to import `QtQuick.Controls` because
+  `_internal/PySide6/qml/QtQuick/Controls/Material/qtquickcontrols2materialstyleplugin.dll`
+  could not load its dependency `Qt6QuickControls2Material.dll` ("The specified
+  module could not be found"). That DLL sits in `_internal/PySide6/`; a normal
+  run finds it because PySide6 prepends its folder to `PATH`, but a packaged app's
+  DLL search ignores `PATH`. The same files extracted to any other folder started
+  fine, which is why the bundled build never showed it. `main.py` now calls
+  `_let_packaged_app_find_qt_dlls()` before importing PySide6: when frozen on
+  Windows it sets `SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS)` and
+  adds `_internal` and `_internal/PySide6` with `os.add_dll_directory()` (handles
+  kept in `_DLL_DIRS`). Running from source is unchanged.
+
+### Added
+
+- Rating prompt (`qml/ReviewDialog.qml`). Only in the Store build
+  (`store_installed()`: frozen and the exe lives under `\WindowsApps\`), and only
+  once the app has been opened 5 times over at least 7 days
+  (`review_due()`, `REVIEW_MIN_LAUNCHES` / `REVIEW_MIN_DAYS`). `Backend.noteLaunch()`
+  counts launches in the window ini (`review/launches`, `review/first`); `main.py`
+  opens the dialog 4 s after start via `Main.qml`'s `openReviewPrompt()`.
+  "Rate" opens `ms-windows-store://review/?ProductId=9NFQ00QTZSWL`
+  (`Backend.reviewUrl`) and never asks again; "Don't ask again" stops it; "Later"
+  — or closing the dialog — asks again after 10 more launches
+  (`REVIEW_LATER_LAUNCHES`, `review/nextAt`). `CAPITAL_FAKE_STORE=1` forces the
+  Store check for testing. Translations in `locales/*/ReviewDialog.json`.
+- `packaging/promotion.md`: drafts for community posts, a blog outline, an
+  English launch post and directory listings.
+
+### 고친 것
+
+- 스토어(MSIX)로 깐 앱이 켜고 0.5초 만에 창 없이 꺼졌다(종료 코드 1).
+  `QQmlApplicationEngine` 이 `QtQuick.Controls` 를 들이지 못했는데, Material 테마 플러그인
+  `qtquickcontrols2materialstyleplugin.dll` 이 기대는 `Qt6QuickControls2Material.dll` 을
+  윈도가 못 찾았기 때문이다("지정된 모듈을 찾을 수 없습니다"). 그 DLL 은
+  `_internal/PySide6/` 에 있는데, 보통 실행은 PySide6 가 제 폴더를 `PATH` 에 붙여서
+  찾지만 **패키지 앱은 DLL 을 찾을 때 `PATH` 를 보지 않는다**. 같은 파일을 다른 폴더에
+  풀면 멀쩡히 켜져서 빌드 때는 드러나지 않았다. 이제 `main.py` 가 PySide6 를 들이기
+  전에 `_let_packaged_app_find_qt_dlls()` 를 불러, 얼린 윈도 실행에서
+  `SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS)` 를 정하고 `_internal` 과
+  `_internal/PySide6` 를 `os.add_dll_directory()` 로 더한다(핸들은 `_DLL_DIRS` 에 둔다).
+  소스에서 돌릴 때는 그대로다.
+
+### 더한 것
+
+- 별점 부탁 창(`qml/ReviewDialog.qml`). 스토어판에서만(`store_installed()`: 얼린 실행이고
+  exe 가 `\WindowsApps\` 아래), 앱을 5번 이상, 처음 켠 지 7일 이상 지났을 때만 뜬다
+  (`review_due()`, `REVIEW_MIN_LAUNCHES` / `REVIEW_MIN_DAYS`). `Backend.noteLaunch()` 가
+  창 설정 ini 에 켠 횟수를 센다(`review/launches`, `review/first`). `main.py` 가 켜고
+  4초 뒤 `Main.qml` 의 `openReviewPrompt()` 로 연다. '별점 남기기' 는
+  `ms-windows-store://review/?ProductId=9NFQ00QTZSWL`(`Backend.reviewUrl`)을 열고 다시
+  묻지 않는다. '다시 묻지 않기' 는 그만 묻고, '나중에' 나 그냥 닫기는 10번 더 켠 뒤
+  다시 묻는다(`REVIEW_LATER_LAUNCHES`, `review/nextAt`). 시험할 때는
+  `CAPITAL_FAKE_STORE=1` 로 스토어판인 척한다. 번역은 `locales/*/ReviewDialog.json`.
+- `packaging/promotion.md`: 커뮤니티 글, 블로그 뼈대, 영어 소개 글, 앱 목록 사이트용 초안.
+
+---
+
 ## 0.29.2 — 2026-12-09
 
 Store screenshots: sample data in a sensible size for the currency, and the plan

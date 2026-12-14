@@ -278,10 +278,12 @@ ApplicationWindow {
         win.overviewReady = true
         win.mode = "overview"
     }
+    function openReviewPrompt() { reviewDialog.open() }     // main.py 가 때가 되면 부른다
 
     GoalsDialog { id: goalsDialog }
     ThemeDialog { id: themeDialog }
     RatesDialog { id: ratesDialog }
+    ReviewDialog { id: reviewDialog }
 
     // 단축키 (창 어디서나)
     Shortcut { sequences: ["Ctrl+Z"]; onActivated: backend.undo() }

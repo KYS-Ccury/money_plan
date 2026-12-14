@@ -91,6 +91,44 @@ def capped_months(m: object) -> int:
         return 0
 
 
+# ---- 별점 부탁 ----
+# Microsoft Store 의 제품 번호. 별점 쓰는 화면을 바로 여는 주소에 쓴다.
+STORE_PRODUCT_ID = "9NFQ00QTZSWL"
+REVIEW_MIN_LAUNCHES = 5      # 이만큼 켜 본 뒤에야 묻는다
+REVIEW_MIN_DAYS = 7          # 처음 켠 날로부터 이만큼 지난 뒤에야 묻는다
+REVIEW_LATER_LAUNCHES = 10   # '나중에' 를 누르면 이만큼 더 켠 뒤 한 번 더 묻는다
+
+
+def store_installed() -> bool:
+    """Microsoft Store(MSIX)로 깐 앱인가.
+
+    스토어로 깐 앱은 `C:\\Program Files\\WindowsApps\\<패키지>\\` 에서 돈다.
+    소스에서 돌리거나 압축 파일로 받은 exe 에서는 별점 쓸 스토어 화면이 없으니
+    묻지 않는다. 눈으로 확인할 때는 `CAPITAL_FAKE_STORE=1` 로 스토어인 척한다.
+    """
+    if os.environ.get("CAPITAL_FAKE_STORE"):
+        return True
+    return bool(getattr(sys, "frozen", False)) and \
+        "\\windowsapps\\" in str(Path(sys.executable)).lower()
+
+
+def review_due(launches: int, first: date, today: date, state: str, next_at: int) -> bool:
+    """별점을 물어볼 때가 됐는가.
+
+    - `state` 가 "done"(별점 화면을 열었음) 이나 "never"(다시 묻지 말라 함) 면 다시는 안 묻는다.
+    - 켠 횟수가 REVIEW_MIN_LAUNCHES 이상이고 처음 켠 날로부터 REVIEW_MIN_DAYS 가
+      지나야 한다 — 깔자마자 묻지 않는다.
+    - "later" 면 켠 횟수가 `next_at` 에 이르러야 다시 묻는다.
+    """
+    if state in ("done", "never"):
+        return False
+    if launches < REVIEW_MIN_LAUNCHES or (today - first).days < REVIEW_MIN_DAYS:
+        return False
+    if state == "later" and launches < next_at:
+        return False
+    return True
+
+
 class ItemListModel(QAbstractListModel):
     """Plan.items 를 QML ListView 에 보여주는 리스트 모델."""
 
@@ -1601,6 +1639,61 @@ class Backend(QObject):
         from . import __version__
 
         return __version__
+
+    # ---- 별점 부탁 ----
+    # 창 상태 ini 의 [review] 에 적는다 — 재무 데이터가 아니고 '저장 안 됨' 도 안 붙는다.
+    #   launches  켠 횟수          first  처음 켠 날 (YYYY-MM-DD)
+    #   state     "" | later | done | never
+    #   nextAt    later 일 때 다시 물어볼 켠 횟수
+    @Slot(result=bool)
+    def noteLaunch(self) -> bool:
+        """앱을 한 번 켰다고 적고, 지금 별점을 물어봐도 되는지 돌려준다.
+
+        main.py 가 **진짜로 켰을 때만**(두 번 뜨기를 막는 자리를 잡은 실행) 부른다 —
+        테스트·스크린샷 실행은 세지 않는다."""
+        st = QSettings(str(_window_file()), QSettings.Format.IniFormat)
+        today = date.today()
+        try:
+            launches = int(st.value("review/launches", 0)) + 1
+        except (TypeError, ValueError):
+            launches = 1
+        first = parse_date(str(st.value("review/first", "") or ""))
+        if first is None:
+            first = today
+            st.setValue("review/first", today.isoformat())
+        st.setValue("review/launches", launches)
+        st.sync()
+        try:
+            next_at = int(st.value("review/nextAt", 0))
+        except (TypeError, ValueError):
+            next_at = 0
+        state = str(st.value("review/state", "") or "")
+        return store_installed() and review_due(launches, first, today, state, next_at)
+
+    @Property(str, constant=True)
+    def reviewUrl(self) -> str:
+        """Microsoft Store 앱의 '별점 쓰기' 화면을 바로 여는 주소."""
+        return f"ms-windows-store://review/?ProductId={STORE_PRODUCT_ID}"
+
+    @Slot(str)
+    def answerReview(self, choice: str) -> None:
+        """별점 부탁에 어떻게 답했는지 적는다.
+
+        rate → done (다시 안 묻는다) · never → never · 그 밖(later, 창을 그냥 닫음) →
+        REVIEW_LATER_LAUNCHES 번 더 켠 뒤 한 번 더 묻는다."""
+        st = QSettings(str(_window_file()), QSettings.Format.IniFormat)
+        if choice == "rate":
+            st.setValue("review/state", "done")
+        elif choice == "never":
+            st.setValue("review/state", "never")
+        else:
+            try:
+                launches = int(st.value("review/launches", 0))
+            except (TypeError, ValueError):
+                launches = 0
+            st.setValue("review/state", "later")
+            st.setValue("review/nextAt", launches + REVIEW_LATER_LAUNCHES)
+        st.sync()
 
     @Property("QVariantList", constant=True)
     def categories(self) -> list[str]:

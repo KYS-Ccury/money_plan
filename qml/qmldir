@@ -30,3 +30,4 @@ LedgerWindow 1.0 LedgerWindow.qml
 TopBar 1.0 TopBar.qml
 HeroDash 1.0 HeroDash.qml
 SideTiles 1.0 SideTiles.qml
+ReviewDialog 1.0 ReviewDialog.qml

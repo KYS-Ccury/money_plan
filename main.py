@@ -12,13 +12,53 @@ import os
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QMetaObject, QTimer, QUrl, Q_ARG
-from PySide6.QtGui import QGuiApplication, QFont
-from PySide6.QtQml import QQmlApplicationEngine
-from PySide6.QtQuickControls2 import QQuickStyle
 
-from capital_calc import single_instance
-from capital_calc.backend import Backend
+# 붙잡아 둔다 — 놓치면(close) 그 폴더가 DLL 찾는 자리에서 빠진다.
+_DLL_DIRS: list = []
+
+
+def _let_packaged_app_find_qt_dlls() -> None:
+    """스토어(MSIX)로 깐 앱이 Qt DLL 을 찾을 수 있게 한다. **PySide6 를 들이기 전에** 부른다.
+
+    0.26.0 이 스토어에서 켜자마자(0.5초) 꺼진 까닭이다. QML 이 Material 테마 플러그인
+    (`_internal/PySide6/qml/QtQuick/Controls/Material/qtquickcontrols2materialstyleplugin.dll`)
+    을 읽을 때, 그 플러그인이 기대는 `Qt6QuickControls2Material.dll` 을 윈도가 못 찾아
+    "지정된 모듈을 찾을 수 없습니다" 로 `engine.load()` 가 실패했다.
+
+    그 DLL 은 `_internal/PySide6/` 에 있다. 보통 실행에서는 PySide6 가 제 폴더를 `PATH` 에
+    붙여 두어서 찾지만, **패키지 앱(MSIX)은 DLL 을 찾을 때 `PATH` 를 보지 않는다**
+    (패키지 폴더·exe 폴더·System32 만 본다). 파이썬 모듈(.pyd)이 직접 끌어오는 Qt DLL 은
+    .pyd 옆에서 찾으니 괜찮고, **QML 플러그인만 쓰는 DLL** 이 걸린다 — 똑같은 파일을
+    다른 폴더에 풀어 돌리면 멀쩡히 켜진 것도 이 때문이다.
+
+    그래서 기본 찾는 자리를 '앱 폴더 + 직접 더한 폴더 + System32' 로 정하고
+    (`SetDefaultDllDirectories`), `_internal` 과 `_internal/PySide6` 를 더한다.
+    소스에서 돌릴 때(얼리지 않았을 때)는 아무것도 하지 않는다.
+    """
+    if sys.platform != "win32" or not getattr(sys, "frozen", False):
+        return
+    base = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    try:
+        import ctypes
+
+        load_library_search_default_dirs = 0x00001000
+        ctypes.WinDLL("kernel32").SetDefaultDllDirectories(load_library_search_default_dirs)
+        for d in (base, base / "PySide6"):
+            if d.is_dir():
+                _DLL_DIRS.append(os.add_dll_directory(str(d)))
+    except Exception:  # noqa: BLE001 — 못 해도 앱은 띄워 본다 (보통 실행은 PATH 로 찾는다)
+        pass
+
+
+_let_packaged_app_find_qt_dlls()
+
+from PySide6.QtCore import QMetaObject, QTimer, QUrl, Q_ARG  # noqa: E402
+from PySide6.QtGui import QGuiApplication, QFont  # noqa: E402
+from PySide6.QtQml import QQmlApplicationEngine  # noqa: E402
+from PySide6.QtQuickControls2 import QQuickStyle  # noqa: E402
+
+from capital_calc import single_instance  # noqa: E402
+from capital_calc.backend import Backend  # noqa: E402
 
 QML_DIR = Path(__file__).resolve().parent / "qml"
 
@@ -93,6 +133,11 @@ def main() -> int:
 
     if guard is not None:                 # 두 번째로 띄우려 하면 이 창을 앞으로
         single_instance.listen_for_raise(guard, engine.rootObjects()[0])
+        # 진짜로 켠 실행만 센다 (테스트·스크린샷은 guard 가 없다). 때가 됐으면
+        # 창이 다 그려지고 조금 뒤에 별점을 부탁한다 — 켜자마자 막지 않는다.
+        if backend.noteLaunch():
+            QTimer.singleShot(4000, lambda: QMetaObject.invokeMethod(
+                engine.rootObjects()[0], "openReviewPrompt"))
 
     if args.no_group:
         backend.groupByCategory = False
